@@ -1,0 +1,201 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.LecturerClassDto>
+@using SIMS.Web.Controllers
+@{
+    ViewData["Title"] = "Lecturer Teaching Schedule";
+    var classes = Model?.ToList() ?? new List<LecturerClassDto>();
+
+    DateTime now = DateTime.Now;
+    DateOnly today = DateOnly.FromDateTime(now);
+    int diffToMonday = (7 + (today.DayOfWeek - DayOfWeek.Monday)) % 7;
+    DateOnly startOfWeek = today.AddDays(-diffToMonday);
+    DateOnly endOfWeek = startOfWeek.AddDays(6);
+}
+
+<style>
+    .schedule-accordion .accordion-item {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px !important;
+        overflow: hidden;
+        margin-bottom: 12px;
+    }
+
+    .schedule-accordion .accordion-button:not(.collapsed) {
+        background-color: #f0f9ff;
+        color: #0284c7;
+        box-shadow: none;
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-primary mb-1">CONFLICT-FREE LECTURER TIMETABLE</span>
+            <h4 class="fw-bolder text-dark mb-0">Lecturer Teaching Schedule</h4>
+            <p class="text-muted small mb-0">
+                Real-Time Clock: <strong>@now.ToString("dddd, yyyy-MM-dd HH:mm")</strong> • 5 Daily Time Slots • Rooms 001 to 020.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="Attendance" class="btn btn-success fw-bold">
+                <i class="bi bi-person-check-fill me-1"></i> Go to Session Roll Call Page
+            </a>
+            <a asp-action="Assignments" class="btn btn-primary fw-bold">
+                <i class="bi bi-file-earmark-check me-1"></i> Course Files &amp; Grading
+            </a>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="bi bi-calendar-week text-primary me-2"></i>My Teaching Schedule (@classes.Count Assigned Classes)
+            </h5>
+            <ul class="nav nav-pills" id="lecturerScheduleTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active fw-bold btn-sm" data-bs-toggle="pill" data-bs-target="#tab-weekly-schedule" type="button">
+                        <i class="bi bi-table me-1"></i> 1. Weekly Timetable View
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link fw-bold btn-sm" data-bs-toggle="pill" data-bs-target="#tab-class-list-schedule" type="button">
+                        <i class="bi bi-list-ul me-1"></i> 2. Full Semester Schedule by Class (30 Sessions)
+                    </button>
+                </li>
+            </ul>
+        </div>
+
+        <div class="tab-content">
+            <!-- TAB 1: WEEKLY TIMETABLE VIEW -->
+            <div class="tab-pane fade show active" id="tab-weekly-schedule">
+                <div class="small text-muted mb-2">
+                    Current Week: <strong>@startOfWeek.ToString("yyyy-MM-dd") (Monday)</strong> to <strong>@endOfWeek.ToString("yyyy-MM-dd") (Sunday)</strong>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Day &amp; Date</th>
+                                <th>Course &amp; Class</th>
+                                <th>Classroom (001-020)</th>
+                                <th>Teaching Time Slot</th>
+                                <th>Session Number</th>
+                                <th class="text-end">Attendance Page</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                var weeklySessions = new List<(LecturerClassDto ClassInfo, ClassSessionSlotDto Session)>();
+                                foreach (var cls in classes)
+                                {
+                                    foreach (var ses in cls.ThirtySessions)
+                                    {
+                                        if (DateOnly.TryParse(ses.SessionDate, out DateOnly sDate) && sDate >= startOfWeek && sDate <= endOfWeek)
+                                        {
+                                            weeklySessions.Add((cls, ses));
+                                        }
+                                    }
+                                }
+                                weeklySessions = weeklySessions.OrderBy(x => x.Session.SessionDate).ThenBy(x => x.Session.TimeSlot).ToList();
+                            }
+                            @if (!weeklySessions.Any())
+                            {
+                                <tr>
+                                    <td colspan="6" class="text-center py-4 text-muted">
+                                        No teaching sessions scheduled for this week. Switch to <strong>"2. Full Semester Schedule by Class (30 Sessions)"</strong> and click on a class to view all 30 sessions.
+                                    </td>
+                                </tr>
+                            }
+                            @foreach (var item in weeklySessions)
+                            {
+                                <tr class="@(item.Session.IsToday ? "table-info" : "")">
+                                    <td class="fw-bold">
+                                        @item.Session.DayOfWeekName, @item.Session.SessionDate
+                                        @if (item.Session.IsToday)
+                                        {
+                                            <span class="badge bg-primary ms-1">TODAY</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-primary me-1">@item.ClassInfo.CourseCode</span>
+                                        <strong class="text-dark">@item.ClassInfo.CourseName</strong>
+                                        <div class="small text-muted">Class: <strong>@item.ClassInfo.ClassName</strong></div>
+                                    </td>
+                                    <td><span class="badge bg-dark px-3 py-2"><i class="bi bi-door-open me-1"></i>@item.Session.RoomNumber</span></td>
+                                    <td><span class="badge bg-info text-dark px-3 py-2">@item.Session.TimeSlot</span></td>
+                                    <td><span class="badge bg-secondary">Session @item.Session.SessionNumber / 30</span></td>
+                                    <td class="text-end">
+                                        <a asp-action="Attendance" asp-route-classId="@item.ClassInfo.ClassId" asp-route-sessionNumber="@item.Session.SessionNumber" class="btn btn-sm btn-success fw-bold">
+                                            <i class="bi bi-person-check-fill me-1"></i> Open Roll Call
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 2: FULL SEMESTER SCHEDULE BY CLASS (ALL CLASSES START COLLAPSED UNTIL CLICKED) -->
+            <div class="tab-pane fade" id="tab-class-list-schedule">
+                <p class="small text-muted mb-3">
+                    <i class="bi bi-hand-index-thumb text-primary me-1"></i>Click on any class below to expand its 30-session semester schedule:
+                </p>
+                <div class="accordion schedule-accordion" id="lecturerClassesAccordion">
+                    @foreach (var cls in classes)
+                    {
+                        string collapseId = $"lecClassCollapse_{cls.ClassId}";
+                        <div class="accordion-item">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="false">
+                                    <div class="d-flex justify-content-between align-items-center w-100 me-3 flex-wrap gap-2">
+                                        <div>
+                                            <span class="badge bg-primary me-2">@cls.ClassName</span>
+                                            <span class="text-dark">@cls.CourseCode — @cls.CourseName</span>
+                                            <small class="text-muted ms-2">(@cls.DayPattern • @cls.TimeSlot • @cls.RoomNumber)</small>
+                                        </div>
+                                        <span class="badge bg-dark rounded-pill">Click to View 30 Sessions</span>
+                                    </div>
+                                </button>
+                            </h2>
+                            <div id="@collapseId" class="accordion-collapse collapse" data-bs-parent="#lecturerClassesAccordion">
+                                <div class="accordion-body p-0 bg-white">
+                                    <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="table-light sticky-top">
+                                                <tr>
+                                                    <th class="ps-3">Session #</th>
+                                                    <th>Day of Week</th>
+                                                    <th>Session Date</th>
+                                                    <th>Teaching Slot</th>
+                                                    <th>Classroom</th>
+                                                    <th class="text-end pe-3">Attendance Page</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var ses in cls.ThirtySessions)
+                                                {
+                                                    <tr class="@(ses.IsToday ? "table-info" : "")">
+                                                        <td class="ps-3 fw-bold">Session @ses.SessionNumber / 30</td>
+                                                        <td>@ses.DayOfWeekName</td>
+                                                        <td class="fw-semibold">@ses.SessionDate</td>
+                                                        <td><span class="badge bg-info text-dark">@ses.TimeSlot</span></td>
+                                                        <td><span class="badge bg-dark">@ses.RoomNumber</span></td>
+                                                        <td class="text-end pe-3">
+                                                            <a asp-action="Attendance" asp-route-classId="@cls.ClassId" asp-route-sessionNumber="@ses.SessionNumber" class="btn btn-sm btn-outline-success fw-bold">
+                                                                Take Roll Call
+                                                            </a>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

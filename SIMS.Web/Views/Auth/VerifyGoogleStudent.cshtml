@@ -1,0 +1,28 @@
+﻿@{
+    ViewData["Title"] = "Xác thực Mã Hồ Sơ Trúng Tuyển";
+}
+
+<div class="card shadow border-0 rounded-4 p-4 mx-auto mt-4" style="max-width: 500px;">
+    <h4 class="fw-bold text-primary mb-2">
+        <i class="bi bi-person-check-fill me-2"></i>Xác thực Hồ sơ Sinh viên
+    </h4>
+    <p class="text-muted small">
+        Xin chào <strong>@ViewBag.StudentName</strong> (<code>@ViewBag.GoogleEmail</code>). Hệ thống đã tìm thấy email của bạn trong danh sách trúng tuyển! Vui lòng nhập <strong>Mã hồ sơ</strong> hoặc <strong>Mã số sinh viên</strong> để hoàn tất.
+    </p>
+
+    @if (ViewBag.Error != null)
+    {
+        <div class="alert alert-danger small fw-bold">@ViewBag.Error</div>
+    }
+
+    <form asp-action="ConfirmApplicationCode" method="post">
+        <input type="hidden" name="googleEmail" value="@ViewBag.GoogleEmail" />
+        <div class="mb-3">
+            <label class="form-label fw-bold">Mã hồ sơ trúng tuyển (hoặc MSSV):</label>
+            <input type="text" name="codeInput" class="form-control form-control-lg" placeholder="Nhập HS2026 hoặc MSSV..." required />
+        </div>
+        <button type="submit" class="btn btn-success w-100 fw-bold">
+            Xác nhận & Vào Cổng Sinh Viên
+        </button>
+    </form>
+</div>

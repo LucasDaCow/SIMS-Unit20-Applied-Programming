@@ -1,0 +1,68 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.ServiceTicketDto>
+@{
+    ViewData["Title"] = "Service Quality Ratings (CSAT)";
+    var ratedTickets = Model.Where(t => t.RatingStars.HasValue).ToList();
+    double avg = ratedTickets.Any() ? Math.Round(ratedTickets.Average(t => t.RatingStars!.Value), 2) : 5.0;
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <span class="badge bg-warning text-dark mb-1">QUALITY ASSURANCE</span>
+            <h4 class="fw-bolder text-dark mb-0">Student &amp; Faculty Service Ratings (1 - 5 Stars)</h4>
+        </div>
+        <a asp-action="Index" class="btn btn-outline-primary fw-bold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Request Desk
+        </a>
+    </div>
+
+    <div class="card border shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="d-flex align-items-center gap-4">
+            <div class="display-4 fw-bolder text-primary mb-0">@avg <small class="fs-5 text-muted">/ 5.0</small></div>
+            <div>
+                <div class="fs-5 text-warning mb-1">
+                    <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i>
+                </div>
+                <div class="text-muted small">Based on <strong>@ratedTickets.Count</strong> verified service evaluations from Students &amp; Lecturers.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border shadow-sm rounded-4 p-4 bg-white">
+        <h5 class="fw-bold text-dark mb-3">Detailed Feedback Log</h5>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ticket #</th>
+                        <th>Requester</th>
+                        <th>Service Category</th>
+                        <th>Handled By</th>
+                        <th>Star Rating</th>
+                        <th>Feedback Comment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in ratedTickets)
+                    {
+                        <tr>
+                            <td><span class="badge bg-light text-dark border">#@item.TicketId</span></td>
+                            <td>
+                                <div class="fw-bold text-dark">@item.SenderName</div>
+                                <small class="text-muted">@item.SenderRole</small>
+                            </td>
+                            <td>@item.RequestCategory</td>
+                            <td><code>@item.ProcessedBy</code></td>
+                            <td>
+                                <span class="badge bg-warning text-dark fs-6">
+                                    @item.RatingStars <i class="bi bi-star-fill"></i>
+                                </span>
+                            </td>
+                            <td class="text-secondary">@item.RatingComment</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

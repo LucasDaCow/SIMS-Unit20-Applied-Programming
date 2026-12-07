@@ -1,0 +1,806 @@
+﻿@model SIMS.Infrastructure.Data.Student
+@using SIMS.Web.Controllers
+@using System.Text.Json
+@using System.Globalization
+@{
+    ViewData["Title"] = "Student Dashboard & Study Schedule";
+    var enrolledClasses = ViewBag.EnrolledClasses as List<StudentClassroomDto> ?? new List<StudentClassroomDto>();
+
+    DateTime now = DateTime.Now;
+    DateOnly today = DateOnly.FromDateTime(now);
+    int diffToMonday = (7 + (today.DayOfWeek - DayOfWeek.Monday)) % 7;
+    DateOnly currentWeekMonday = today.AddDays(-diffToMonday);
+
+    // Determine semester start Monday based on earliest class session or default Fall/Spring start
+    DateOnly semesterStartMonday = new DateOnly(today.Year, 9, 7);
+    var allSessionDates = enrolledClasses
+        .SelectMany(c => c.ThirtySessions ?? new List<ClassSessionSlotDto>())
+        .Select(s => DateOnly.TryParse(s.SessionDate, out DateOnly parsed) ? parsed : (DateOnly?)null)
+        .Where(d => d.HasValue)
+        .Select(d => d!.Value)
+        .ToList();
+
+    if (allSessionDates.Any())
+    {
+        DateOnly minDate = allSessionDates.Min();
+        int diffMin = (7 + (minDate.DayOfWeek - DayOfWeek.Monday)) % 7;
+        semesterStartMonday = minDate.AddDays(-diffMin);
+    }
+    else
+    {
+        if (today.Month >= 1 && today.Month <= 4)
+            semesterStartMonday = new DateOnly(today.Year, 1, 5);
+        else if (today.Month >= 5 && today.Month <= 8)
+            semesterStartMonday = new DateOnly(today.Year, 5, 4);
+    }
+
+    DateOnly semesterEndSunday = semesterStartMonday.AddDays(16 * 7 - 1);
+
+    int totalCoursesCount = enrolledClasses.Count;
+    int pendingSubmissionsCount = enrolledClasses.Count(c =>
+        string.IsNullOrEmpty(c.AcademicRecord?.MidtermSubmittedFileUrl) ||
+        string.IsNullOrEmpty(c.AcademicRecord?.FinalSubmittedFileUrl));
+
+    double maxAbsenceRate = enrolledClasses.Any()
+        ? enrolledClasses.Max(c => c.AcademicRecord?.AbsencePercentage ?? 0.0)
+        : 0.0;
+
+    // Flatten all sessions for instant client-side week switching
+    var flatSessions = new List<object>();
+    foreach (var cls in enrolledClasses)
+    {
+        if (cls.ThirtySessions == null) continue;
+        foreach (var ses in cls.ThirtySessions)
+        {
+            string attStatus = "Scheduled";
+            if (cls.AcademicRecord?.SessionAttendance != null &&
+                cls.AcademicRecord.SessionAttendance.TryGetValue(ses.SessionNumber, out var savedStatus))
+            {
+                attStatus = savedStatus;
+            }
+
+            flatSessions.Add(new
+            {
+                ClassId = cls.ClassId,
+                ClassName = cls.ClassName,
+                CourseCode = cls.CourseCode,
+                CourseName = cls.CourseName,
+                LecturerEmail = cls.LecturerEmail,
+                SessionNumber = ses.SessionNumber,
+                SessionDate = ses.SessionDate,
+                DayOfWeekName = ses.DayOfWeekName,
+                TimeSlot = ses.TimeSlot,
+                RoomNumber = ses.RoomNumber,
+                IsToday = ses.IsToday,
+                AttendanceStatus = attStatus
+            });
+        }
+    }
+
+    var flatSessionsJson = JsonSerializer.Serialize(flatSessions);
+}
+
+<style>
+    .widget-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        transition: all 0.2s ease;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+    }
+
+        .widget-card:hover {
+            transform: translateY(-4px);
+            border-color: #38bdf8;
+            box-shadow: 0 10px 24px rgba(2, 132, 199, 0.12);
+        }
+
+        .widget-card .click-hint {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #0284c7;
+        }
+
+    .schedule-accordion .accordion-item {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px !important;
+        overflow: hidden;
+        margin-bottom: 12px;
+    }
+
+    .schedule-accordion .accordion-button:not(.collapsed) {
+        background-color: #f0f9ff;
+        color: #0284c7;
+        box-shadow: none;
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h4 class="fw-bold mb-1 text-dark">Welcome, @(Model?.FullName ?? User.Identity?.Name)!</h4>
+            <p class="text-muted small mb-0">
+                <i class="bi bi-person-badge me-1"></i> Student Code: <strong>@(Model?.StudentCode ?? "AB00001")</strong> |
+                <i class="bi bi-envelope me-1"></i> @(Model?.AdmissionEmail ?? "") |
+            </p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-3 py-2 fw-bold">
+                @(ViewBag.ActiveSemester ?? "Fall 2026") Semester
+            </span>
+            <a asp-action="Classroom" class="btn btn-primary fw-bold btn-sm px-3 py-2">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Go to Online Classroom
+            </a>
+        </div>
+    </div>
+
+    <!-- 4 CLICKABLE METRIC CARDS -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="widget-card p-3 shadow-sm h-100 d-flex flex-column justify-content-between" onclick="openMetricModal('enrolledCoursesModal')">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-muted small fw-bold text-uppercase">Enrolled Courses</span>
+                        <i class="bi bi-journal-code text-primary fs-5"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mt-2 mb-1">@totalCoursesCount</h2>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
+                    <span class="small text-success"><i class="bi bi-check-circle me-1"></i>Active semester</span>
+                    <span class="click-hint">View List <i class="bi bi-chevron-right"></i></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="widget-card p-3 shadow-sm h-100 d-flex flex-column justify-content-between" onclick="openMetricModal('pendingAssessmentsModal')">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-muted small fw-bold text-uppercase">Pending Assessments</span>
+                        <i class="bi bi-clock-history text-danger fs-5"></i>
+                    </div>
+                    <h2 class="fw-bold text-danger mt-2 mb-1">@pendingSubmissionsCount</h2>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
+                    <span class="small text-muted">Midterm &amp; Final</span>
+                    <span class="click-hint">Check Status <i class="bi bi-chevron-right"></i></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="widget-card p-3 shadow-sm h-100 d-flex flex-column justify-content-between" onclick="openMetricModal('absenceRateModal')">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-muted small fw-bold text-uppercase">Highest Absence Rate</span>
+                        <i class="bi bi-person-check text-success fs-5"></i>
+                    </div>
+                    <h2 class="fw-bold @(maxAbsenceRate > 20.0 ? "text-danger" : "text-success") mt-2 mb-1">
+                        @maxAbsenceRate.ToString("0.0", CultureInfo.InvariantCulture)%
+                    </h2>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
+                    <span class="small text-muted">Limit: 20.0% (6/30)</span>
+                    <span class="click-hint">View All Courses <i class="bi bi-chevron-right"></i></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="widget-card p-3 shadow-sm h-100 d-flex flex-column justify-content-between" onclick="openMetricModal('classroomSystemModal')">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-muted small fw-bold text-uppercase">Classroom System</span>
+                        <i class="bi bi-building text-info fs-5"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mt-2 mb-1">5 Slots</h2>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
+                    <span class="small text-primary fw-bold">Rooms 001 to 020</span>
+                    <span class="click-hint">View Directory <i class="bi bi-chevron-right"></i></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCHEDULE WORKSPACE -->
+    <div class="card border-0 rounded-4 p-4 shadow-sm bg-white">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="bi bi-calendar3 text-primary me-2"></i>My Academic Study Schedule (@totalCoursesCount Enrolled Classes)
+            </h5>
+
+            <ul class="nav nav-pills" id="studentScheduleTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active fw-bold btn-sm" data-bs-toggle="pill" data-bs-target="#stu-weekly-view" type="button">
+                        <i class="bi bi-table me-1"></i> 1. Weekly Timetable View
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link fw-bold btn-sm" data-bs-toggle="pill" data-bs-target="#stu-class-list-view" type="button">
+                        <i class="bi bi-list-ul me-1"></i> 2. Full Semester Schedule by Class (30 Sessions)
+                    </button>
+                </li>
+            </ul>
+        </div>
+
+        <div class="tab-content">
+            <!-- TAB 1: WEEKLY TIMETABLE VIEW WITH WEEK DROPDOWN SELECTOR -->
+            <div class="tab-pane fade show active" id="stu-weekly-view">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 rounded-3 bg-light border mb-3">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <label class="fw-bold small text-dark text-nowrap mb-0">
+                            <i class="bi bi-calendar-range text-primary me-1"></i>Select Study Week:
+                        </label>
+                        <select id="weekSelectorDropdown" class="form-select form-select-sm fw-bold border-primary" style="min-width: 390px;" onchange="onWeekDropdownChange()">
+                        </select>
+                    </div>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="shiftSelectedWeek(-1)">
+                            <i class="bi bi-chevron-left"></i> Previous Week
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="jumpToCurrentWeek()">
+                            Current Week
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="shiftSelectedWeek(1)">
+                            Next Week <i class="bi bi-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Day &amp; Date</th>
+                                <th>Course Name &amp; Class</th>
+                                <th>Classroom (001-020)</th>
+                                <th>Study Time Slot</th>
+                                <th>Session #</th>
+                                <th class="text-center">My Attendance Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="weeklyTimetableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 2: FULL SEMESTER SCHEDULE BY CLASS (ALL START COLLAPSED UNTIL CLICKED) -->
+            <div class="tab-pane fade" id="stu-class-list-view">
+                @if (!enrolledClasses.Any())
+                {
+                    <div class="text-center py-4 text-muted">You are not enrolled in any classes for this semester yet.</div>
+                }
+                else
+                {
+                    <p class="small text-muted mb-3">
+                        <i class="bi bi-hand-index-thumb text-primary me-1"></i>Click on any enrolled class below to expand its 30-session semester schedule:
+                    </p>
+                }
+                <div class="accordion schedule-accordion" id="studentClassesAccordion">
+                    @foreach (var cls in enrolledClasses)
+                    {
+                        string collapseId = $"stuClassCollapse_{cls.ClassId}";
+
+                        <div class="accordion-item">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="false">
+                                    <div class="d-flex justify-content-between align-items-center w-100 me-3 flex-wrap gap-2">
+                                        <div>
+                                            <span class="badge bg-primary me-2">@cls.ClassName</span>
+                                            <span class="text-dark">@cls.CourseCode — @cls.CourseName</span>
+                                            <small class="text-muted ms-2">(@cls.DayPattern • @cls.TimeSlot • @cls.RoomNumber)</small>
+                                        </div>
+                                        <span class="badge bg-dark rounded-pill">Click to View 30 Sessions</span>
+                                    </div>
+                                </button>
+                            </h2>
+                            <div id="@collapseId" class="accordion-collapse collapse" data-bs-parent="#studentClassesAccordion">
+                                <div class="accordion-body p-0 bg-white">
+                                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="table-light sticky-top">
+                                                <tr>
+                                                    <th class="ps-3">Session #</th>
+                                                    <th>Day of Week</th>
+                                                    <th>Session Date</th>
+                                                    <th>Study Time Slot</th>
+                                                    <th>Classroom</th>
+                                                    <th class="text-end pe-3">Attendance Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var ses in cls.ThirtySessions)
+                                                {
+                                                    string sesStatus = "Scheduled";
+                                                    if (cls.AcademicRecord?.SessionAttendance != null &&
+                                                    cls.AcademicRecord.SessionAttendance.TryGetValue(ses.SessionNumber, out var saved))
+                                                    {
+                                                        sesStatus = saved;
+                                                    }
+
+                                                    <tr class="@(ses.IsToday ? "table-info" : "")">
+                                                        <td class="ps-3 fw-bold">Session @ses.SessionNumber / 30</td>
+                                                        <td>@ses.DayOfWeekName</td>
+                                                        <td class="fw-semibold">@ses.SessionDate</td>
+                                                        <td><span class="badge bg-info text-dark">@ses.TimeSlot</span></td>
+                                                        <td><span class="badge bg-dark">@ses.RoomNumber</span></td>
+                                                        <td class="text-end pe-3">
+                                                            @if (sesStatus == "Present")
+                                                            {
+                                                                <span class="badge bg-success">Present</span>
+                                                            }
+                                                            else if (sesStatus == "Absent")
+                                                            {
+                                                                <span class="badge bg-danger">Absent</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge bg-light text-secondary border">Upcoming / Not Marked</span>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL 1: ENROLLED COURSES DETAILS ================= -->
+<div class="modal fade" id="enrolledCoursesModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-journal-code me-2"></i>My Enrolled Semester Courses (@totalCoursesCount)
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                @if (!enrolledClasses.Any())
+                {
+                    <div class="text-center py-4 text-muted">No courses enrolled in this semester yet.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Course Code</th>
+                                    <th>Course Name &amp; Class</th>
+                                    <th>Room &amp; Time Slot</th>
+                                    <th>Lecturer</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var cls in enrolledClasses)
+                                {
+                                    <tr>
+                                        <td><span class="badge bg-primary fs-6">@cls.CourseCode</span></td>
+                                        <td>
+                                            <div class="fw-bold text-dark">@cls.CourseName</div>
+                                            <small class="text-muted">Class: <strong>@cls.ClassName</strong> (@cls.DayPattern)</small>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-dark me-1">@cls.RoomNumber</span>
+                                            <span class="badge bg-info text-dark">@cls.TimeSlot</span>
+                                        </td>
+                                        <td><code>@cls.LecturerEmail</code></td>
+                                        <td class="text-end">
+                                            <a asp-action="Classroom" class="btn btn-sm btn-primary fw-bold">Open Course</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL 2: PENDING & SUBMITTED ASSESSMENTS ================= -->
+<div class="modal fade" id="pendingAssessmentsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-clock-history me-2"></i>Two-Stage Assessment Submission Status
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                @if (!enrolledClasses.Any())
+                {
+                    <div class="text-center py-4 text-muted">No active courses to display assessment status.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Course</th>
+                                    <th>Stage 1: Midterm (40%)</th>
+                                    <th>Stage 2: Final (60%)</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var cls in enrolledClasses)
+                                {
+                                    bool hasMidterm = !string.IsNullOrEmpty(cls.AcademicRecord?.MidtermSubmittedFileUrl);
+                                    bool hasFinal = !string.IsNullOrEmpty(cls.AcademicRecord?.FinalSubmittedFileUrl);
+
+                                    <tr>
+                                        <td>
+                                            <span class="badge bg-primary me-1">@cls.CourseCode</span>
+                                            <strong class="text-dark">@cls.CourseName</strong>
+                                            <div class="small text-muted">Class: @cls.ClassName</div>
+                                        </td>
+                                        <td>
+                                            @if (hasMidterm)
+                                            {
+                                                <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Submitted</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning text-dark">Pending Submission</span>
+                                            }
+                                            <div class="small text-muted mt-1">Due: @cls.MidtermDeadline</div>
+                                        </td>
+                                        <td>
+                                            @if (hasFinal)
+                                            {
+                                                <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Submitted</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-danger">Pending Submission</span>
+                                            }
+                                            <div class="small text-muted mt-1">Due: @cls.FinalDeadline</div>
+                                        </td>
+                                        <td class="text-end">
+                                            <a asp-action="Classroom" class="btn btn-sm btn-outline-primary fw-bold">Submit Work</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL 3: ABSENCE RATE BY COURSE (0.0% IF NO ABSENCES) ================= -->
+<div class="modal fade" id="absenceRateModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-person-check-fill me-2"></i>Attendance &amp; Absence Percentage Across All Courses
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="alert alert-light border small mb-3">
+                    <i class="bi bi-info-circle-fill text-primary me-1"></i>
+                    <strong>Attendance Policy:</strong> Each course consists of <strong>30 sessions</strong>. Maximum permitted absence rate is <strong>20.0% (6 sessions)</strong>. Courses with zero missed sessions are displayed as <strong>0.0%</strong>.
+                </div>
+
+                @if (!enrolledClasses.Any())
+                {
+                    <div class="text-center py-4 text-muted">You are not enrolled in any courses yet.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Course Code</th>
+                                    <th>Course Name &amp; Class</th>
+                                    <th class="text-center">Absent Sessions</th>
+                                    <th class="text-center">Absence Percentage</th>
+                                    <th class="text-center">Attendance Standing</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var cls in enrolledClasses)
+                                {
+                                    int absentCount = cls.AcademicRecord?.AbsentSessions ?? 0;
+                                    double absencePct = cls.AcademicRecord?.AbsencePercentage ?? 0.0;
+                                    string formattedPct = absencePct.ToString("0.0", CultureInfo.InvariantCulture) + "%";
+                                    bool isOverLimit = absencePct > 20.0;
+
+                                    <tr>
+                                        <td><span class="badge bg-primary fs-6">@cls.CourseCode</span></td>
+                                        <td>
+                                            <div class="fw-bold text-dark">@cls.CourseName</div>
+                                            <small class="text-muted">Class: <strong>@cls.ClassName</strong> • @cls.RoomNumber</small>
+                                        </td>
+                                        <td class="text-center fw-bold">
+                                            @absentCount / 30 Sessions
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="fs-5 fw-bolder @(isOverLimit ? "text-danger" : (absentCount == 0 ? "text-success" : "text-primary"))">
+                                                @formattedPct
+                                            </span>
+                                        </td>
+                                        <td class="text-center">
+                                            @if (isOverLimit)
+                                            {
+                                                <span class="badge bg-danger">Failed by Attendance (&gt; 20.0%)</span>
+                                            }
+                                            else if (absentCount == 0)
+                                            {
+                                                <span class="badge bg-success">Perfect Attendance (0.0%)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-info text-dark">Eligible (&le; 20.0%)</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL 4: CLASSROOM SYSTEM (5 SLOTS & 20 ROOMS) ================= -->
+<div class="modal fade" id="classroomSystemModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-building me-2"></i>Campus Classroom &amp; Daily Time Slot System
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <h6 class="fw-bold text-dark mb-2">1. Standard Daily Teaching Time Slots (5 Slots)</h6>
+                <div class="row g-2 mb-4">
+                    @foreach (var slot in AcademicMetaStore.FiveTimeSlots)
+                    {
+                        bool usedByStudent = enrolledClasses.Any(c => string.Equals(c.TimeSlot, slot, StringComparison.OrdinalIgnoreCase));
+                        <div class="col-md-4">
+                            <div class="p-2 rounded-3 border @(usedByStudent ? "bg-info bg-opacity-10 border-info fw-bold" : "bg-light text-secondary") small">
+                                <i class="bi bi-clock me-1"></i>@slot
+                                @if (usedByStudent)
+                                {
+                                    <span class="badge bg-primary ms-1">My Slot</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <h6 class="fw-bold text-dark mb-2">2. Campus Classrooms (Room 001 to Room 020)</h6>
+                <div class="row g-2">
+                    @foreach (var room in AcademicMetaStore.TwentyRooms)
+                    {
+                        var myClassInRoom = enrolledClasses.FirstOrDefault(c => string.Equals(c.RoomNumber, room, StringComparison.OrdinalIgnoreCase));
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 rounded-3 border text-center @(myClassInRoom != null ? "bg-primary text-white fw-bold" : "bg-light text-dark") small">
+                                <i class="bi bi-door-open me-1"></i>@room
+                                @if (myClassInRoom != null)
+                                {
+                                    <div style="font-size: 0.7rem;" class="text-warning">@myClassInRoom.CourseCode</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const allStudentSessions = @Html.Raw(flatSessionsJson);
+        const defaultCurrentWeekMonday = '@currentWeekMonday.ToString("yyyy-MM-dd")';
+        const semesterStartMondayStr = '@semesterStartMonday.ToString("yyyy-MM-dd")';
+        const semesterEndSundayStr = '@semesterEndSunday.ToString("yyyy-MM-dd")';
+
+        let weekOptionsList = [];
+
+        function openMetricModal(modalId) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById(modalId)).show();
+        }
+
+        function parseIsoDate(dateStr) {
+            const parts = dateStr.split('-');
+            return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        }
+
+        function formatIsoDate(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function addDays(dateObj, days) {
+            const copy = new Date(dateObj.getTime());
+            copy.setDate(copy.getDate() + days);
+            return copy;
+        }
+
+        function buildSemesterWeeksDropdown() {
+            const dropdown = document.getElementById('weekSelectorDropdown');
+            dropdown.innerHTML = '';
+            weekOptionsList = [];
+
+            const semStart = parseIsoDate(semesterStartMondayStr);
+
+            // Include 2 weeks before the semester starts, 16 weeks of the active semester, and 2 weeks after the semester ends
+            for (let w = -2; w < 18; w++) {
+                const weekMonday = addDays(semStart, w * 7);
+                const weekSunday = addDays(weekMonday, 6);
+                const monStr = formatIsoDate(weekMonday);
+                const sunStr = formatIsoDate(weekSunday);
+
+                const isInsideSemester = (w >= 0 && w < 16);
+                let label = '';
+
+                if (w < 0) {
+                    label = `[Outside Semester - Prior] ${monStr} (Monday) to ${sunStr} (Sunday)`;
+                } else if (w >= 16) {
+                    label = `[Outside Semester - Following] ${monStr} (Monday) to ${sunStr} (Sunday)`;
+                } else {
+                    label = `Semester Week ${w + 1}: ${monStr} (Monday) to ${sunStr} (Sunday)`;
+                }
+
+                if (monStr === defaultCurrentWeekMonday) {
+                    label += ' [CURRENT WEEK]';
+                }
+
+                weekOptionsList.push({
+                    monday: monStr,
+                    sunday: sunStr,
+                    isInsideSemester: isInsideSemester,
+                    label: label
+                });
+            }
+
+            // Ensure defaultCurrentWeekMonday is in the list even if real-time clock is far from semesterStart
+            if (!weekOptionsList.some(x => x.monday === defaultCurrentWeekMonday)) {
+                const curMon = parseIsoDate(defaultCurrentWeekMonday);
+                const curSun = addDays(curMon, 6);
+                weekOptionsList.push({
+                    monday: defaultCurrentWeekMonday,
+                    sunday: formatIsoDate(curSun),
+                    isInsideSemester: false,
+                    label: `Current Week (Outside Semester): ${defaultCurrentWeekMonday} (Monday) to ${formatIsoDate(curSun)} (Sunday) [CURRENT WEEK]`
+                });
+                weekOptionsList.sort((a, b) => a.monday.localeCompare(b.monday));
+            }
+
+            weekOptionsList.forEach((item, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.text = item.label;
+                if (item.monday === defaultCurrentWeekMonday) {
+                    opt.selected = true;
+                }
+                dropdown.appendChild(opt);
+            });
+
+            renderSelectedWeekTable();
+        }
+
+        function onWeekDropdownChange() {
+            renderSelectedWeekTable();
+        }
+
+        function shiftSelectedWeek(offset) {
+            const dropdown = document.getElementById('weekSelectorDropdown');
+            let nextIdx = dropdown.selectedIndex + offset;
+            if (nextIdx >= 0 && nextIdx < weekOptionsList.length) {
+                dropdown.selectedIndex = nextIdx;
+                renderSelectedWeekTable();
+            }
+        }
+
+        function jumpToCurrentWeek() {
+            const dropdown = document.getElementById('weekSelectorDropdown');
+            const idx = weekOptionsList.findIndex(w => w.monday === defaultCurrentWeekMonday);
+            if (idx !== -1) {
+                dropdown.selectedIndex = idx;
+                renderSelectedWeekTable();
+            }
+        }
+
+        function renderSelectedWeekTable() {
+            const dropdown = document.getElementById('weekSelectorDropdown');
+            const tbody = document.getElementById('weeklyTimetableBody');
+            const selectedWeek = weekOptionsList[dropdown.selectedIndex];
+
+            if (!selectedWeek) return;
+
+            if (!selectedWeek.isInsideSemester) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted bg-light">
+                            <i class="bi bi-calendar-x fs-2 d-block mb-2 text-secondary"></i>
+                            <div class="fw-bold text-dark">Empty Schedule — Selected Week is Outside Active Semester</div>
+                            <small>Week of <strong>${selectedWeek.monday}</strong> to <strong>${selectedWeek.sunday}</strong> has no scheduled academic sessions.</small>
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            const matchingSessions = allStudentSessions.filter(s =>
+                s.SessionDate >= selectedWeek.monday && s.SessionDate <= selectedWeek.sunday
+            ).sort((a, b) => {
+                const dateCmp = a.SessionDate.localeCompare(b.SessionDate);
+                return dateCmp !== 0 ? dateCmp : a.TimeSlot.localeCompare(b.TimeSlot);
+            });
+
+            if (matchingSessions.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            <i class="bi bi-calendar2-week fs-2 d-block mb-2 text-secondary"></i>
+                            No classes scheduled during the week of <strong>${selectedWeek.monday}</strong> to <strong>${selectedWeek.sunday}</strong>.
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            let html = '';
+            matchingSessions.forEach(item => {
+                const todayBadge = item.IsToday ? '<span class="badge bg-primary ms-1">TODAY</span>' : '';
+                let statusBadge = '<span class="badge bg-light text-secondary border">Scheduled</span>';
+
+                if (item.AttendanceStatus === 'Present') {
+                    statusBadge = '<span class="badge bg-success">Present</span>';
+                } else if (item.AttendanceStatus === 'Absent') {
+                    statusBadge = '<span class="badge bg-danger">Absent</span>';
+                }
+
+                html += `
+                    <tr class="${item.IsToday ? 'table-info' : ''}">
+                        <td class="fw-bold">${item.DayOfWeekName}, ${item.SessionDate} ${todayBadge}</td>
+                        <td>
+                            <span class="badge bg-primary me-1">${item.CourseCode}</span>
+                            <strong class="text-dark">${item.CourseName}</strong>
+                            <div class="small text-muted">Class: <strong>${item.ClassName}</strong> • Lecturer: <code>${item.LecturerEmail}</code></div>
+                        </td>
+                        <td><span class="badge bg-dark px-3 py-2"><i class="bi bi-door-open me-1"></i>${item.RoomNumber}</span></td>
+                        <td><span class="badge bg-info text-dark px-3 py-2">${item.TimeSlot}</span></td>
+                        <td><span class="badge bg-secondary">Session ${item.SessionNumber} / 30</span></td>
+                        <td class="text-center">${statusBadge}</td>
+                    </tr>`;
+            });
+
+            tbody.innerHTML = html;
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            buildSemesterWeeksDropdown();
+        });
+    </script>
+}

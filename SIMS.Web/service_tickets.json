@@ -1,0 +1,17 @@
+[
+  {
+    "TicketId": 1001,
+    "SenderName": "phan anh kiet",
+    "SenderEmail": "phananhkiet837@gmail.com",
+    "SenderRole": "Student",
+    "RequestCategory": "Student Enrollment Verification",
+    "Subject": "I need to sign up for insurance.",
+    "Details": "I need assistance with registering for health insurance at the university, as my current insurance is about to expire.",
+    "CreatedAt": "2026-12-02 23:17",
+    "Status": "Approved",
+    "StaffResponse": "Chapter 4 automated test approval.",
+    "ProcessedBy": "admin@btec.edu.vn",
+    "RatingStars": null,
+    "RatingComment": ""
+  }
+]

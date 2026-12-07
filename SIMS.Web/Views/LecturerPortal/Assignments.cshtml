@@ -1,0 +1,219 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.StudentRosterDto>
+@using SIMS.Web.Controllers
+@{
+    ViewData["Title"] = "Course Materials & Grading";
+    var classes = ViewBag.Classes as List<LecturerClassDto> ?? new List<LecturerClassDto>();
+    var selectedClass = ViewBag.SelectedClass as LecturerClassDto;
+    bool isLocked = selectedClass?.IsGradeLocked ?? false;
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h4 class="fw-bolder text-dark mb-0">Course Materials &amp; Two-Stage Gradebook</h4>
+        <div class="d-flex align-items-center gap-2">
+            <span class="small fw-bold text-secondary">Class:</span>
+            <select class="form-select form-select-sm fw-bold border-primary" style="width: 250px;" onchange="location.href='/LecturerPortal/Assignments?classId=' + this.value">
+                @foreach (var cls in classes)
+                {
+                    <option value="@cls.ClassId" selected="@(selectedClass != null && cls.ClassId == selectedClass.ClassId)">
+                        @cls.ClassName (@cls.CourseCode - @cls.RoomNumber)
+                    </option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (TempData["LecturerSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["LecturerSuccess"]
+        </div>
+    }
+    @if (TempData["LecturerError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-exclamation-octagon-fill me-1"></i> @TempData["LecturerError"]
+        </div>
+    }
+
+    @if (selectedClass != null)
+    {
+        <div class="row g-3 mb-3">
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
+                    <h6 class="fw-bold text-dark mb-2">Submission Deadlines (@selectedClass.ClassName)</h6>
+                    <form asp-action="AdjustClassFinalDeadline" method="post" class="row g-2 align-items-end">
+                        <input type="hidden" name="classId" value="@selectedClass.ClassId" />
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold mb-1">Midterm Deadline</label>
+                            <input type="date" name="midtermDeadline" value="@selectedClass.MidtermDeadline" max="@selectedClass.AdminHardFinalDeadline" class="form-control form-control-sm fw-bold" required />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold text-danger mb-1">Final (&le; @selectedClass.AdminHardFinalDeadline)</label>
+                            <input type="date" name="proposedDeadline" value="@selectedClass.LecturerCurrentDeadline" max="@selectedClass.AdminHardFinalDeadline" class="form-control form-control-sm fw-bold border-danger" required />
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-sm btn-primary fw-bold w-100">Save</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
+                    <h6 class="fw-bold text-dark mb-2">Course Files (@selectedClass.CourseCode — @selectedClass.CourseName)</h6>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <div class="p-2 rounded-3 bg-light border">
+                                <div class="small fw-bold text-success mb-1">Lecture Materials (@selectedClass.LectureFiles.Count)</div>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var file in selectedClass.LectureFiles)
+                                    {
+                                        <a href="@file.FileUrl" download class="btn btn-sm btn-outline-success fw-bold text-truncate" style="max-width: 100%;">
+                                            <i class="bi bi-download me-1"></i>@file.FileName
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="p-2 rounded-3 bg-light border">
+                                <div class="small fw-bold text-primary mb-1">Assignment Specifications (@selectedClass.AssignmentFiles.Count)</div>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var file in selectedClass.AssignmentFiles)
+                                    {
+                                        <a href="@file.FileUrl" download class="btn btn-sm btn-outline-primary fw-bold text-truncate" style="max-width: 100%;">
+                                            <i class="bi bi-download me-1"></i>@file.FileName
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h6 class="fw-bold text-dark mb-0">Gradebook: Midterm (40%) &amp; Final (60%)</h6>
+                <form asp-action="LockClassGrades" method="post" class="m-0">
+                    <input type="hidden" name="classId" value="@selectedClass.ClassId" />
+                    @if (isLocked)
+                    {
+                        <input type="hidden" name="unlock" value="true" />
+                        <span class="badge bg-success me-2">Locked</span>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary fw-bold">Unlock</button>
+                    }
+                    else
+                    {
+                        <button type="submit" class="btn btn-sm btn-danger fw-bold">Lock Grades</button>
+                    }
+                </form>
+            </div>
+
+            <form asp-action="SaveGrades" method="post">
+                <input type="hidden" name="classId" value="@selectedClass.ClassId" />
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Student</th>
+                                <th class="text-center">Absence</th>
+                                <th style="min-width: 220px;">Stage 1: Midterm (40%)</th>
+                                <th style="min-width: 220px;">Stage 2: Final (60%)</th>
+                                <th class="text-center">Total (/100)</th>
+                                <th class="text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                int i = 0;
+                            }
+                            @foreach (var student in Model)
+                            {
+                                <tr>
+                                    <td>
+                                        <input type="hidden" name="studentIds[@i]" value="@student.StudentId" />
+                                        <div class="fw-bold text-dark">@student.FullName</div>
+                                        <small class="text-primary fw-bold font-monospace">@student.StudentCode</small>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge @(student.IsFailedAttendance ? "bg-danger" : "bg-light text-dark border")">
+                                            @student.AbsentSessions/30 (@student.AbsencePercentage%)
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="mb-1">
+                                            @if (!string.IsNullOrEmpty(student.MidtermSubmittedFileUrl))
+                                            {
+                                                <a href="@student.MidtermSubmittedFileUrl" download class="badge bg-primary text-decoration-none">
+                                                    <i class="bi bi-download me-1"></i>@student.MidtermSubmittedFileName
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-light text-secondary border">No File</span>
+                                            }
+                                        </div>
+                                        <div class="d-flex gap-1">
+                                            <input type="number" step="0.5" min="0" max="100" name="midtermScores[@i]" value="@student.MidtermScore" placeholder="Score" class="form-control form-control-sm fw-bold text-center" style="width: 85px;" @(isLocked ? "readonly" : "") />
+                                            <input type="text" name="midtermFeedbacks[@i]" value="@student.MidtermFeedback" placeholder="Feedback..." class="form-control form-control-sm" @(isLocked ? "readonly" : "") />
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="mb-1">
+                                            @if (!string.IsNullOrEmpty(student.FinalSubmittedFileUrl))
+                                            {
+                                                <a href="@student.FinalSubmittedFileUrl" download class="badge bg-success text-decoration-none">
+                                                    <i class="bi bi-download me-1"></i>@student.FinalSubmittedFileName
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-light text-secondary border">No File</span>
+                                            }
+                                        </div>
+                                        <div class="d-flex gap-1">
+                                            <input type="number" step="0.5" min="0" max="100" name="finalScores[@i]" value="@student.FinalScore" placeholder="Score" class="form-control form-control-sm fw-bold text-center" style="width: 85px;" @(isLocked ? "readonly" : "") />
+                                            <input type="text" name="finalFeedbacks[@i]" value="@student.FinalFeedback" placeholder="Feedback..." class="form-control form-control-sm" @(isLocked ? "readonly" : "") />
+                                        </div>
+                                    </td>
+                                    <td class="text-center fw-bolder">
+                                        @(student.TotalScore.HasValue ? $"{student.TotalScore.Value:0.#}" : "-")
+                                    </td>
+                                    <td class="text-center">
+                                        @if (student.IsFailedAttendance)
+                                        {
+                                            <span class="badge bg-danger">Failed Attendance</span>
+                                        }
+                                        else if (!student.TotalScore.HasValue)
+                                        {
+                                            <span class="badge bg-secondary">In Progress</span>
+                                        }
+                                        else if (student.IsFailedScore)
+                                        {
+                                            <span class="badge bg-danger">Failed</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success">Passed</span>
+                                        }
+                                    </td>
+                                </tr>
+                                i++;
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (!isLocked)
+                {
+                    <div class="d-flex justify-content-end mt-3">
+                        <button type="submit" class="btn btn-primary fw-bold px-4">Save Grades</button>
+                    </div>
+                }
+            </form>
+        </div>
+    }
+</div>

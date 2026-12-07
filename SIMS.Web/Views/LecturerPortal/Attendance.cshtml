@@ -1,0 +1,161 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.StudentRosterDto>
+@using SIMS.Web.Controllers
+@{
+    ViewData["Title"] = "Real-Time Session Attendance & Roll Call";
+    var classes = ViewBag.Classes as List<LecturerClassDto> ?? new List<LecturerClassDto>();
+    var selectedClass = ViewBag.SelectedClass as LecturerClassDto;
+    int selectedSessionNumber = ViewBag.SelectedSessionNumber ?? 1;
+    var activeSession = selectedClass?.ThirtySessions.FirstOrDefault(s => s.SessionNumber == selectedSessionNumber)
+                     ?? selectedClass?.ThirtySessions.FirstOrDefault();
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-success mb-1">DEDICATED 30-SESSION ATTENDANCE WORKSPACE</span>
+            <h4 class="fw-bolder text-dark mb-0">Real-Time Class Session Roll Call</h4>
+            <p class="text-muted small mb-0">
+                Select a class and session below to record attendance. Students exceeding <strong>6 absent sessions out of 30 (&gt;20%)</strong> automatically fail the course.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="Index" class="btn btn-outline-primary fw-bold">
+                <i class="bi bi-calendar-week me-1"></i> Back to Teaching Schedule
+            </a>
+            <a asp-action="Assignments" asp-route-classId="@selectedClass?.ClassId" class="btn btn-primary fw-bold">
+                <i class="bi bi-file-earmark-check me-1"></i> Course Files &amp; Grading
+            </a>
+        </div>
+    </div>
+
+    @if (TempData["LecturerSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 fw-semibold mb-4">
+            <i class="bi bi-check-circle-fill me-2"></i> @TempData["LecturerSuccess"]
+        </div>
+    }
+
+    <!-- Class & Session Selector Bar -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label small fw-bold text-secondary">1. Select Teaching Class:</label>
+                <select class="form-select fw-bold border-primary" onchange="location.href='/LecturerPortal/Attendance?classId=' + this.value">
+                    @foreach (var cls in classes)
+                    {
+                        <option value="@cls.ClassId" selected="@(selectedClass != null && cls.ClassId == selectedClass.ClassId)">
+                            @cls.ClassName — @cls.CourseCode (@cls.CourseName) | @cls.RoomNumber | @cls.TimeSlot
+                        </option>
+                    }
+                </select>
+            </div>
+
+            @if (selectedClass != null && activeSession != null)
+            {
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold text-secondary">2. Select Session (Out of 30 Semester Sessions):</label>
+                    <select class="form-select fw-bold border-success" onchange="location.href='/LecturerPortal/Attendance?classId=@selectedClass.ClassId&sessionNumber=' + this.value">
+                        @foreach (var ses in selectedClass.ThirtySessions)
+                        {
+                            <option value="@ses.SessionNumber" selected="@(ses.SessionNumber == activeSession.SessionNumber)">
+                                Session @ses.SessionNumber / 30 — @ses.DayOfWeekName, @ses.SessionDate (@ses.TimeSlot, @ses.RoomNumber) @(ses.IsToday ? "[TODAY]" : "")
+                            </option>
+                        }
+                    </select>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (selectedClass != null && activeSession != null)
+    {
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
+                <div>
+                    <h5 class="fw-bolder text-dark mb-1">
+                        Roll Call Sheet: @selectedClass.ClassName — Session @activeSession.SessionNumber / 30
+                    </h5>
+                    <div class="small text-secondary">
+                        Date: <strong>@activeSession.DayOfWeekName, @activeSession.SessionDate</strong> •
+                        Time Slot: <strong>@activeSession.TimeSlot</strong> •
+                        Classroom: <strong>@activeSession.RoomNumber</strong>
+                    </div>
+                </div>
+                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger px-3 py-2">
+                    Maximum Allowed Absence: 20% (6 / 30 Sessions)
+                </span>
+            </div>
+
+            <form asp-action="SaveAttendance" method="post">
+                <input type="hidden" name="classId" value="@selectedClass.ClassId" />
+                <input type="hidden" name="sessionNumber" value="@activeSession.SessionNumber" />
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Student Code</th>
+                                <th>Full Name</th>
+                                <th class="text-center">Total Absences (/30)</th>
+                                <th class="text-center">Absence Rate</th>
+                                <th class="text-center">Course Eligibility</th>
+                                <th class="text-center" style="width: 260px;">Session @activeSession.SessionNumber Status (@activeSession.SessionDate)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                int idx = 0;
+                            }
+                            @foreach (var student in Model)
+                            {
+                                string currentSessionStatus = "Present";
+                                if (student.SessionAttendance != null && student.SessionAttendance.TryGetValue(activeSession.SessionNumber, out var savedStatus))
+                                {
+                                    currentSessionStatus = savedStatus;
+                                }
+
+                                <tr class="@(student.IsFailedAttendance ? "table-danger bg-opacity-10" : "")">
+                                    <td>
+                                        <input type="hidden" name="studentIds[@idx]" value="@student.StudentId" />
+                                        <span class="badge bg-primary">@student.StudentCode</span>
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-dark">@student.FullName</div>
+                                        <small class="text-muted">@student.Email</small>
+                                    </td>
+                                    <td class="text-center fw-bold">@student.AbsentSessions / 30</td>
+                                    <td class="text-center fw-bolder @(student.IsFailedAttendance ? "text-danger" : "text-success")">
+                                        @student.AbsencePercentage%
+                                    </td>
+                                    <td class="text-center">
+                                        @if (student.IsFailedAttendance)
+                                        {
+                                            <span class="badge bg-danger">FAILED BY ATTENDANCE (&gt;20%)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success">Eligible (&le;20% Limit)</span>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        <select name="statuses[@idx]" class="form-select form-select-sm fw-bold @(currentSessionStatus == "Absent" ? "border-danger text-danger" : "border-success text-success")">
+                                            <option value="Present" selected="@(currentSessionStatus == "Present")">Present in Session @activeSession.SessionNumber</option>
+                                            <option value="Absent" selected="@(currentSessionStatus == "Absent")">Absent in Session @activeSession.SessionNumber</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                                idx++;
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex justify-content-end mt-3">
+                    <button type="submit" class="btn btn-success fw-bold px-4">
+                        <i class="bi bi-check2-circle me-1"></i> Save Roll Call for Session @activeSession.SessionNumber
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+</div>

@@ -1,0 +1,52 @@
+[
+  {
+    "Email": "newgv@btec.edu.vn",
+    "Role": "Lecturer",
+    "FullName": "Ms. Le Thi Huong (New Lecturer)",
+    "Username": "",
+    "Password": "",
+    "TempPassword": "",
+    "IsRegistered": false,
+    "StudentId": null
+  },
+  {
+    "Email": "giangvien@btec.edu.vn",
+    "Role": "Lecturer",
+    "FullName": "Mr. Nguyen Van A",
+    "Username": "lecturer",
+    "Password": "Lecturer123",
+    "TempPassword": "",
+    "IsRegistered": true,
+    "StudentId": null
+  },
+  {
+    "Email": "ctsv@btec.edu.vn",
+    "Role": "Staff",
+    "FullName": "CTSV Support Officer",
+    "Username": "ctsv",
+    "Password": "Staff123",
+    "TempPassword": "",
+    "IsRegistered": true,
+    "StudentId": null
+  },
+  {
+    "Email": "admin@btec.edu.vn",
+    "Role": "Admin",
+    "FullName": "System Administrator",
+    "Username": "admin",
+    "Password": "Admin123",
+    "TempPassword": "",
+    "IsRegistered": true,
+    "StudentId": null
+  },
+  {
+    "Email": "phananhkiet837@gmail.com",
+    "Role": "Student",
+    "FullName": "Phan Anh Ki\u1EC7t",
+    "Username": "kietpa",
+    "Password": "Kiet2006",
+    "TempPassword": "",
+    "IsRegistered": true,
+    "StudentId": 1
+  }
+]

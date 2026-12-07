@@ -1,0 +1,341 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.ClassViewModel>
+@using SIMS.Web.Controllers
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Classes & Lecturers";
+    var majors = AcademicMetaStore.FourMajors ?? Array.Empty<string>();
+    var rooms = AcademicMetaStore.TwentyRooms ?? Array.Empty<string>();
+    var slots = AcademicMetaStore.FiveTimeSlots ?? Array.Empty<string>();
+    var dayPatterns = AcademicMetaStore.WeeklyDayPatterns ?? Array.Empty<string>();
+    var courses = ViewBag.Courses as IEnumerable<dynamic> ?? new List<dynamic>();
+    var semesters = ViewBag.Semesters as IEnumerable<dynamic> ?? new List<dynamic>();
+    var safeModel = Model?.Where(c => c != null).ToList() ?? new List<ClassViewModel>();
+
+    var occupiedJson = JsonSerializer.Serialize(safeModel.Select(c => new
+    {
+        c.ClassId,
+        c.ClassName,
+        c.LecturerEmail,
+        c.RoomNumber,
+        c.TimeSlot,
+        c.DayPattern
+    }));
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="fw-bolder text-dark mb-0">Classes, Rooms &amp; Lecturers (@safeModel.Count)</h4>
+            <small class="text-muted">Rooms 001 to 020 • 5 Daily Time Slots • Conflict-Free Scheduling</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-controller="Admin" asp-action="StaffProfiles" class="btn btn-sm btn-outline-primary fw-bold">
+                <i class="bi bi-person-vcard me-1"></i> Lecturers
+            </a>
+            <a asp-controller="Enrollments" asp-action="Index" asp-route-activeTab="assign" class="btn btn-sm btn-primary fw-bold">
+                <i class="bi bi-journal-plus me-1"></i> Assign Class to Course
+            </a>
+        </div>
+    </div>
+
+    @if (TempData["ClassSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["ClassSuccess"]
+        </div>
+    }
+    @if (TempData["ClassError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> @TempData["ClassError"]
+        </div>
+    }
+
+    @foreach (var major in majors)
+    {
+        var majorClasses = safeModel
+        .Where(c => string.Equals(c.Major, major, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+        <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden bg-white">
+            <div class="card-header bg-white border-bottom py-2 px-4 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bolder text-dark mb-0">
+                    <i class="bi bi-mortarboard-fill text-primary me-2"></i>@major
+                </h6>
+                <span class="badge bg-primary rounded-pill">@majorClasses.Count</span>
+            </div>
+
+            <div class="card-body p-0">
+                @if (!majorClasses.Any())
+                {
+                    <div class="p-3 text-center text-muted small">No active classes for @major.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4">Class Name</th>
+                                    <th>Course</th>
+                                    <th>Room &amp; Time Slot</th>
+                                    <th>Lecturer</th>
+                                    <th class="text-center">Students</th>
+                                    <th class="text-end pe-4">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in majorClasses)
+                                {
+                                    int totalInClass = (item.JoinedStudents?.Count ?? 0) + (item.NotJoinedStudents?.Count ?? 0);
+                                    var jsonClass = JsonSerializer.Serialize(item);
+
+                                    <tr>
+                                        <td class="ps-4 fw-bold text-dark">@item.ClassName</td>
+                                        <td>
+                                            <span class="badge bg-primary me-1">@item.CourseCode</span>
+                                            <span class="fw-semibold">@item.CourseName</span>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-dark me-1">@item.RoomNumber</span>
+                                            <span class="badge bg-info text-dark">@item.TimeSlot</span>
+                                            <small class="text-muted ms-1">(@item.DayPattern)</small>
+                                        </td>
+                                        <td>
+                                            <span class="fw-semibold text-dark">@(item.LecturerProfile?.FullName ?? "Lecturer")</span>
+                                            <small class="text-muted ms-1"><code>@item.LecturerEmail</code></small>
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="badge bg-success">@totalInClass</span>
+                                        </td>
+                                        <td class="text-end pe-4">
+                                            <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                                                    onclick="inspectClassRoster(@Html.Raw(Html.Encode(jsonClass)))" title="View Roster">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary me-1"
+                                                    onclick="openClassModal(@item.ClassId, '@item.ClassName', '@item.Major', @item.CourseId, @item.SemesterId, '@item.LecturerEmail', '@item.RoomNumber', '@item.TimeSlot', '@item.DayPattern', '@item.StartDate', '@item.GradeLockDate')" title="Edit Schedule & Room">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <form asp-action="DeleteClass" method="post" class="d-inline" onsubmit="return confirm('Delete class @item.ClassName?');">
+                                                <input type="hidden" name="classId" value="@item.ClassId" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<div class="modal fade" id="inspectClassModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-3 px-4">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0" id="icTitle">Class Roster</h6>
+                    <small class="text-white-50" id="icSchedule"></small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Code</th>
+                                <th>Full Name</th>
+                                <th>Email</th>
+                                <th>Cohort</th>
+                            </tr>
+                        </thead>
+                        <tbody id="icRosterBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- COMPACT EDIT CLASS MODAL WITH ROOM CONFLICT LOCKING -->
+<div class="modal fade" id="classModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form asp-action="SaveClass" method="post">
+                <div class="modal-header bg-light py-3">
+                    <h6 class="modal-title fw-bold text-dark">Edit Class Schedule &amp; Room</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="classId" id="cClassId" value="0" />
+                    <input type="hidden" name="targetCohort" value="K1" />
+                    <input type="hidden" name="courseId" id="cCourseId" value="0" />
+                    <input type="hidden" name="semesterId" id="cSemesterId" value="0" />
+                    <input type="hidden" name="startDate" id="cStartDate" value="2026-09-07" />
+                    <input type="hidden" name="gradeLockDate" id="cGradeLockDate" value="2026-12-20" />
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Class Name</label>
+                            <input type="text" name="className" id="cClassName" class="form-control text-uppercase fw-bold" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Major</label>
+                            <select name="major" id="cMajor" class="form-select fw-bold">
+                                @foreach (var major in majors)
+                                {
+                                    <option value="@major">@major</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Lecturer Email</label>
+                            <input type="email" name="lecturerEmail" id="cLecturerEmail" class="form-control" onchange="updateEditModalConflicts()" required />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Weekly Days</label>
+                            <select name="dayPattern" id="cDayPattern" class="form-select fw-bold" onchange="updateEditModalConflicts()">
+                                @foreach (var pattern in dayPatterns)
+                                {
+                                    <option value="@pattern">@pattern</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Time Slot</label>
+                            <select name="timeSlot" id="cTimeSlot" class="form-select fw-bold border-primary" onchange="updateEditModalRooms()">
+                                @foreach (var slot in slots)
+                                {
+                                    <option value="@slot">@slot</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Classroom (001–020)</label>
+                            <select name="roomNumber" id="cRoomNumber" class="form-select fw-bold border-primary">
+                                @foreach (var room in rooms)
+                                {
+                                    <option value="@room">@room</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const allClassesSchedule = @Html.Raw(occupiedJson);
+
+        function inspectClassRoster(cls) {
+            document.getElementById('icTitle').innerText = `${cls.ClassName} — ${cls.CourseCode} (${cls.CourseName})`;
+            document.getElementById('icSchedule').innerText = `${cls.ScheduleInfo} • Lecturer: ${cls.LecturerEmail}`;
+
+            const allStudents = [...(cls.JoinedStudents || []), ...(cls.NotJoinedStudents || [])];
+            const tbody = document.getElementById('icRosterBody');
+            tbody.innerHTML = '';
+
+            if (allStudents.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center py-3 text-muted">No students enrolled.</td></tr>';
+            } else {
+                allStudents.forEach(s => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td><span class="badge bg-primary font-monospace">${s.StudentCode}</span></td>
+                            <td class="fw-bold text-dark">${s.FullName}</td>
+                            <td><small class="text-muted">${s.Email}</small></td>
+                            <td><span class="badge bg-light text-dark border">${s.IntakeCohort}</span></td>
+                        </tr>`;
+                });
+            }
+
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('inspectClassModal')).show();
+        }
+
+        function openClassModal(id, name, major, courseId, semId, lecturer, room, slot, days, startDate, lockDate) {
+            document.getElementById('cClassId').value = id;
+            document.getElementById('cClassName').value = name;
+            document.getElementById('cMajor').value = major;
+            document.getElementById('cCourseId').value = courseId;
+            document.getElementById('cSemesterId').value = semId;
+            document.getElementById('cLecturerEmail').value = lecturer;
+            document.getElementById('cDayPattern').value = days || 'Monday, Wednesday, Friday';
+            document.getElementById('cTimeSlot').value = slot || 'Slot 1 (07:15 - 09:15)';
+            document.getElementById('cRoomNumber').value = room || 'Room 001';
+
+            updateEditModalConflicts();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('classModal')).show();
+        }
+
+        function updateEditModalConflicts() {
+            const currentId = parseInt(document.getElementById('cClassId').value, 10) || 0;
+            const lecturer = (document.getElementById('cLecturerEmail').value || '').trim().toLowerCase();
+            const dayPattern = (document.getElementById('cDayPattern').value || '').toLowerCase();
+            const slotSelect = document.getElementById('cTimeSlot');
+
+            Array.from(slotSelect.options).forEach(opt => {
+                const baseSlot = opt.value;
+                const lecConflict = allClassesSchedule.find(x =>
+                    x.ClassId !== currentId &&
+                    (x.DayPattern || '').toLowerCase() === dayPattern &&
+                    (x.TimeSlot || '').toLowerCase() === baseSlot.toLowerCase() &&
+                    (x.LecturerEmail || '').toLowerCase() === lecturer
+                );
+
+                if (lecConflict) {
+                    opt.disabled = true;
+                    opt.text = `${baseSlot} [Lecturer Busy: ${lecConflict.ClassName}]`;
+                } else {
+                    opt.disabled = false;
+                    opt.text = baseSlot;
+                }
+            });
+
+            updateEditModalRooms();
+        }
+
+        function updateEditModalRooms() {
+            const currentId = parseInt(document.getElementById('cClassId').value, 10) || 0;
+            const dayPattern = (document.getElementById('cDayPattern').value || '').toLowerCase();
+            const timeSlot = (document.getElementById('cTimeSlot').value || '').toLowerCase();
+            const roomSelect = document.getElementById('cRoomNumber');
+
+            let firstAvailable = null;
+
+            Array.from(roomSelect.options).forEach(opt => {
+                const baseRoom = opt.value;
+                const roomConflict = allClassesSchedule.find(x =>
+                    x.ClassId !== currentId &&
+                    (x.DayPattern || '').toLowerCase() === dayPattern &&
+                    (x.TimeSlot || '').toLowerCase() === timeSlot &&
+                    (x.RoomNumber || '').toLowerCase() === baseRoom.toLowerCase()
+                );
+
+                if (roomConflict) {
+                    opt.disabled = true;
+                    opt.text = `${baseRoom} [Occupied: ${roomConflict.ClassName}]`;
+                } else {
+                    opt.disabled = false;
+                    opt.text = baseRoom;
+                    if (!firstAvailable) firstAvailable = baseRoom;
+                }
+            });
+
+            if (roomSelect.selectedOptions.length > 0 && roomSelect.selectedOptions[0].disabled && firstAvailable) {
+                roomSelect.value = firstAvailable;
+            }
+        }
+    </script>
+}

@@ -1,0 +1,651 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.CourseClassAssignmentRowDto>
+@using SIMS.Web.Controllers
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Class Division & Course Assignment";
+    var cohorts = AcademicMetaStore.Cohorts;
+    var majors = AcademicMetaStore.FourMajors;
+    var rooms = AcademicMetaStore.TwentyRooms;
+    var slots = AcademicMetaStore.FiveTimeSlots;
+    var patterns = AcademicMetaStore.WeeklyDayPatterns;
+
+    string selectedCohort = ViewBag.SelectedCohort ?? "K1";
+    string selectedMajor = ViewBag.SelectedMajor ?? AcademicMetaStore.FourMajors[0];
+    string activeTab = ViewBag.ActiveTab ?? "propose";
+    string suggestedClassName = ViewBag.SuggestedClassName ?? "K1-SE-01";
+    int totalUnassignedAll = ViewBag.TotalUnassignedAll ?? 0;
+
+    var unassignedForSelection = ViewBag.UnassignedForSelection as List<StudentFixedClassRowDto> ?? new List<StudentFixedClassRowDto>();
+    var fixedClasses = ViewBag.FixedClassGroups as List<FixedClassGroupDto> ?? new List<FixedClassGroupDto>();
+    var courses = ViewBag.Courses as List<CourseAllocationOptionDto> ?? new List<CourseAllocationOptionDto>();
+    var semesters = ViewBag.Semesters as List<SemesterAllocationOptionDto> ?? new List<SemesterAllocationOptionDto>();
+    var lecturers = ViewBag.Lecturers as List<StaffProfileDto> ?? new List<StaffProfileDto>();
+    var activeAssignments = Model?.ToList() ?? new List<CourseClassAssignmentRowDto>();
+
+    var existingFixedForSelection = fixedClasses
+        .Where(f => string.Equals(f.Cohort, selectedCohort, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(f.Major, selectedMajor, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    var unassignedJson = JsonSerializer.Serialize(unassignedForSelection);
+    var occupiedSchedulesJson = JsonSerializer.Serialize(activeAssignments.Select(a => new
+    {
+        a.ClassId,
+        a.ClassName,
+        a.FixedClassName,
+        a.LecturerEmail,
+        a.RoomNumber,
+        a.TimeSlot,
+        a.DayPattern
+    }));
+}
+
+<style>
+    .horizontal-toc {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 8px;
+    }
+
+        .horizontal-toc .nav-link {
+            color: #475569;
+            font-weight: 700;
+            font-size: 0.9rem;
+            border-radius: 10px;
+            padding: 10px 18px;
+        }
+
+            .horizontal-toc .nav-link.active {
+                background: #0284c7;
+                color: #ffffff;
+            }
+
+    .clean-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="fw-bolder text-dark mb-0">Class Creation &amp; Course Assignment</h4>
+            <small class="text-muted">30 Students / Class • Automatic Room &amp; Time Slot Conflict Prevention</small>
+        </div>
+        <div class="d-flex gap-2">
+            <span class="badge bg-warning text-dark px-3 py-2">Unassigned: @totalUnassignedAll</span>
+            <span class="badge bg-success px-3 py-2">Approved Classes: @fixedClasses.Count</span>
+        </div>
+    </div>
+
+    @if (TempData["EnrollSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["EnrollSuccess"]
+        </div>
+    }
+    @if (TempData["EnrollError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> @TempData["EnrollError"]
+        </div>
+    }
+
+    <div class="horizontal-toc shadow-sm mb-3">
+        <div class="nav nav-pills d-flex flex-wrap gap-2" role="tablist">
+            <button class="nav-link @(activeTab == "propose" ? "active" : "")" data-bs-toggle="pill" data-bs-target="#tab-propose" type="button">
+                <i class="bi bi-person-check-fill me-1"></i> 1. Propose &amp; Approve Class
+            </button>
+            <button class="nav-link @(activeTab == "assign" ? "active" : "")" data-bs-toggle="pill" data-bs-target="#tab-assign-course" type="button">
+                <i class="bi bi-journal-plus me-1"></i> 2. Assign Class to Course (@activeAssignments.Count)
+            </button>
+            <button class="nav-link @(activeTab == "approved" ? "active" : "")" data-bs-toggle="pill" data-bs-target="#tab-approved-classes" type="button">
+                <i class="bi bi-collection me-1"></i> 3. Approved Classes &amp; Transfer (@fixedClasses.Count)
+            </button>
+        </div>
+    </div>
+
+    <div class="tab-content">
+        <!-- TAB 1: PROPOSE, ADJUST & APPROVE FIXED CLASS -->
+        <div class="tab-pane fade @(activeTab == "propose" ? "show active" : "")" id="tab-propose">
+            <div class="clean-card p-3 shadow-sm mb-3">
+                <form method="get" asp-action="Index" class="row g-3 align-items-end">
+                    <input type="hidden" name="activeTab" value="propose" />
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold mb-1">1. Cohort</label>
+                        <select name="selectedCohort" class="form-select fw-bold border-primary" onchange="this.form.submit()">
+                            @foreach (var c in cohorts)
+                            {
+                                <option value="@c" selected="@(string.Equals(c, selectedCohort, StringComparison.OrdinalIgnoreCase))">
+                                    Cohort @c (@AcademicMetaStore.GetCohortCodePrefix(c))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold mb-1">2. Major</label>
+                        <select name="selectedMajor" class="form-select fw-bold border-primary" onchange="this.form.submit()">
+                            @foreach (var m in majors)
+                            {
+                                <option value="@m" selected="@(string.Equals(m, selectedMajor, StringComparison.OrdinalIgnoreCase))">@m</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">3. Class Name</label>
+                        <input type="text" id="proposedClassNameInput" class="form-control fw-bolder text-uppercase border-primary" value="@suggestedClassName" onchange="syncClassNameInput()" />
+                    </div>
+                    <div class="col-md-3">
+                        <button type="button" class="btn btn-primary fw-bold w-100" onclick="proposeThirtyStudents()">
+                            <i class="bi bi-magic me-1"></i> Propose 30 Students
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            @if (!unassignedForSelection.Any() && existingFixedForSelection.Any())
+            {
+                <div class="alert alert-warning border-0 shadow-sm rounded-3 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        All students in <strong>@selectedCohort (@selectedMajor)</strong> are already in:
+                        <strong>@string.Join(", ", existingFixedForSelection.Select(x => $"{x.FixedClassName} ({x.StudentCount})"))</strong>.
+                    </div>
+                    <form asp-action="DissolveFixedClassToUnassigned" method="post" class="m-0">
+                        <input type="hidden" name="fixedClassName" value="@existingFixedForSelection.First().FixedClassName" />
+                        <input type="hidden" name="selectedCohort" value="@selectedCohort" />
+                        <input type="hidden" name="selectedMajor" value="@selectedMajor" />
+                        <button type="submit" class="btn btn-sm btn-dark fw-bold">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i> Return @existingFixedForSelection.First().FixedClassName to Unassigned
+                        </button>
+                    </form>
+                </div>
+            }
+
+            <div class="row g-3">
+                <div class="col-lg-7">
+                    <div class="clean-card p-3 shadow-sm h-100 border-primary" style="border-width: 2px;">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 pb-2 border-bottom">
+                            <h6 class="fw-bolder text-dark mb-0">
+                                Proposed Class <span id="displayClassNameLabel" class="text-primary">@suggestedClassName</span>
+                                (<span id="proposedCountText">0</span> / 30 Students)
+                            </h6>
+
+                            <form asp-action="ApproveProposedFixedClass" method="post" id="approveClassForm" class="m-0">
+                                <input type="hidden" name="selectedCohort" value="@selectedCohort" />
+                                <input type="hidden" name="selectedMajor" value="@selectedMajor" />
+                                <input type="hidden" name="fixedClassName" id="hiddenFixedClassName" value="@suggestedClassName" />
+                                <input type="hidden" name="approvedStudentIdsJson" id="hiddenApprovedIdsJson" />
+                                <button type="button" id="btnApproveClass" class="btn btn-sm btn-success fw-bold px-3" disabled onclick="submitApproveClass()">
+                                    <i class="bi bi-check2-circle me-1"></i> Approve &amp; Create Class
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th class="ps-2">#</th>
+                                        <th>Code</th>
+                                        <th>Full Name</th>
+                                        <th>Email</th>
+                                        <th class="text-end pe-2">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="proposedTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-5">
+                    <div class="clean-card p-3 shadow-sm h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-dark mb-0">Unassigned Pool (<span id="remainingCountText">0</span>)</h6>
+                            <input type="text" id="unassignedSearchInput" class="form-control form-control-sm" style="width: 170px;" placeholder="Search..." onkeyup="renderProposalWorkspace()" />
+                        </div>
+
+                        <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Code</th>
+                                        <th>Full Name</th>
+                                        <th class="text-end">Add</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="unassignedPoolBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: ASSIGN APPROVED FIXED CLASS TO COURSE WITH ANTI-CONFLICT ROOM & SLOT LOCKING -->
+        <div class="tab-pane fade @(activeTab == "assign" ? "show active" : "")" id="tab-assign-course">
+            <div class="clean-card p-4 shadow-sm mb-3">
+                <h6 class="fw-bold text-dark mb-3 pb-2 border-bottom">
+                    Assign Approved Class to Course (Occupied Rooms &amp; Slots are Automatically Locked)
+                </h6>
+                <form asp-action="AssignFixedClassToCourse" method="post" class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold mb-1">1. Approved Class</label>
+                        <select name="fixedClassName" id="asgFixedClass" class="form-select fw-bold border-primary" onchange="refreshConflictFreeOptions()" required>
+                            @if (!fixedClasses.Any())
+                            {
+                                <option value="">-- Approve a Class First --</option>
+                            }
+                            @foreach (var fc in fixedClasses)
+                            {
+                                <option value="@fc.FixedClassName">@fc.FixedClassName (@fc.StudentCount Students)</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold mb-1">2. Course Code</label>
+                        <select name="courseId" class="form-select fw-bold border-primary" required>
+                            @foreach (var c in courses)
+                            {
+                                <option value="@c.CourseId">@c.CourseCode — @c.CourseName</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold mb-1">3. Semester</label>
+                        <select name="semesterId" class="form-select fw-bold">
+                            @foreach (var s in semesters)
+                            {
+                                <option value="@s.SemesterId">@s.SemesterName</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold mb-1">4. Teaching Lecturer</label>
+                        <select name="lecturerEmail" id="asgLecturer" class="form-select fw-bold" onchange="refreshConflictFreeOptions()">
+                            @foreach (var l in lecturers)
+                            {
+                                <option value="@l.Email">@l.FullName (@l.Email)</option>
+                            }
+                            @if (!lecturers.Any())
+                            {
+                                <option value="giangvien@btec.edu.vn">Default Lecturer (giangvien@btec.edu.vn)</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold mb-1">5. Weekly Days</label>
+                        <select name="dayPattern" id="asgDayPattern" class="form-select fw-bold" onchange="refreshConflictFreeOptions()">
+                            @foreach (var p in patterns)
+                            {
+                                <option value="@p">@p</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold mb-1">6. Time Slot (5 Slots)</label>
+                        <select name="timeSlot" id="asgTimeSlot" class="form-select fw-bold border-primary" onchange="refreshRoomAvailability()">
+                            @foreach (var sl in slots)
+                            {
+                                <option value="@sl">@sl</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold mb-1">7. Classroom (001–020)</label>
+                        <select name="roomNumber" id="asgRoomNumber" class="form-select fw-bold border-primary">
+                            @foreach (var r in rooms)
+                            {
+                                <option value="@r">@r</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <button type="submit" id="btnSubmitCourseAssign" class="btn btn-primary fw-bold w-100">
+                            <i class="bi bi-check2-circle me-1"></i> Assign Class to Course
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="clean-card p-3 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Course Class</th>
+                                <th>Course</th>
+                                <th>Schedule &amp; Room</th>
+                                <th>Lecturer</th>
+                                <th class="text-center">Students</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!activeAssignments.Any())
+                            {
+                                <tr><td colspan="6" class="text-center py-4 text-muted">No courses assigned yet.</td></tr>
+                            }
+                            @foreach (var item in activeAssignments)
+                            {
+                                <tr>
+                                    <td class="fw-bold text-dark">@item.ClassName</td>
+                                    <td>
+                                        <span class="badge bg-primary me-1">@item.CourseCode</span>
+                                        <span class="fw-semibold">@item.CourseName</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-dark me-1">@item.RoomNumber</span>
+                                        <span class="badge bg-info text-dark">@item.TimeSlot</span>
+                                        <small class="text-muted ms-1">(@item.DayPattern)</small>
+                                    </td>
+                                    <td><code>@item.LecturerEmail</code></td>
+                                    <td class="text-center"><span class="badge bg-success">@item.StudentCount</span></td>
+                                    <td class="text-end">
+                                        <form asp-action="RemoveCourseClassAssignment" method="post" class="d-inline" onsubmit="return confirm('Remove this course assignment?');">
+                                            <input type="hidden" name="classId" value="@item.ClassId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: APPROVED FIXED CLASSES & STUDENT TRANSFER -->
+        <div class="tab-pane fade @(activeTab == "approved" ? "show active" : "")" id="tab-approved-classes">
+            @if (!fixedClasses.Any())
+            {
+                <div class="clean-card p-4 text-center text-muted">
+                    No Approved Classes yet. Go to Tab 1 to approve a class.
+                </div>
+            }
+            <div class="accordion" id="fixedClassesAccordion">
+                @foreach (var fc in fixedClasses)
+                {
+                    string collapseId = $"fc_{fc.FixedClassName.Replace("-", "_")}";
+                    <div class="clean-card mb-2 overflow-hidden shadow-sm">
+                        <div class="p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-2" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#@collapseId">
+                                <span class="badge bg-dark fs-6">@fc.FixedClassName</span>
+                                <span class="badge bg-info text-dark">@fc.Cohort</span>
+                                <strong class="text-dark">@fc.Major</strong>
+                                <span class="badge bg-success">@fc.StudentCount Students</span>
+                                @foreach (var code in fc.AssignedCourseCodes)
+                                {
+                                    <span class="badge bg-primary">@code</span>
+                                }
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-sm btn-outline-primary fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                                <form asp-action="DissolveFixedClassToUnassigned" method="post" class="m-0" onsubmit="return confirm('Return @fc.FixedClassName to Unassigned Pool?');">
+                                    <input type="hidden" name="fixedClassName" value="@fc.FixedClassName" />
+                                    <input type="hidden" name="selectedCohort" value="@fc.Cohort" />
+                                    <input type="hidden" name="selectedMajor" value="@fc.Major" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-bold">
+                                        <i class="bi bi-arrow-counterclockwise"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                        <div id="@collapseId" class="collapse border-top" data-bs-parent="#fixedClassesAccordion">
+                            <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th class="ps-3">#</th>
+                                            <th>Code</th>
+                                            <th>Full Name</th>
+                                            <th>Email</th>
+                                            <th class="text-end pe-3" style="width: 210px;">Transfer Class</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @{
+                                            int stIdx = 1;
+                                        }
+                                        @foreach (var st in fc.Students)
+                                        {
+                                            var targetOptions = new HashSet<string>(fixedClasses.Select(f => f.FixedClassName), StringComparer.OrdinalIgnoreCase);
+                                            targetOptions.Add(AcademicMetaStore.BuildFixedClassName(st.Cohort, st.Major, 1));
+                                            targetOptions.Add(AcademicMetaStore.BuildFixedClassName(st.Cohort, st.Major, 2));
+
+                                            <tr>
+                                                <td class="ps-3 text-muted">@stIdx</td>
+                                                <td><span class="badge bg-primary font-monospace">@st.StudentCode</span></td>
+                                                <td class="fw-bold text-dark">@st.FullName</td>
+                                                <td><small class="text-muted">@st.Email</small></td>
+                                                <td class="text-end pe-3">
+                                                    <form asp-action="MoveStudentToFixedClass" method="post" class="m-0">
+                                                        <input type="hidden" name="studentId" value="@st.StudentId" />
+                                                        <select name="targetFixedClassName" class="form-select form-select-sm fw-bold" onchange="this.form.submit()">
+                                                            @foreach (var opt in targetOptions.OrderBy(x => x))
+                                                            {
+                                                                <option value="@opt" selected="@(string.Equals(opt, st.FixedClassName, StringComparison.OrdinalIgnoreCase))">@opt</option>
+                                                            }
+                                                            <option value="UNASSIGNED">-- Unassign --</option>
+                                                        </select>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                            stIdx++;
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const MINIMUM_CLASS_SIZE = 30;
+    const MAXIMUM_CLASS_SIZE = 40;
+    const initialUnassigned = @Html.Raw(unassignedJson);
+    const occupiedSchedules = @Html.Raw(occupiedSchedulesJson);
+
+    let proposedList = [];
+    let availablePool = [];
+
+    function syncClassNameInput() {
+        const val = document.getElementById('proposedClassNameInput').value.trim().toUpperCase();
+        document.getElementById('displayClassNameLabel').innerText = val || 'CLASS';
+        document.getElementById('hiddenFixedClassName').value = val;
+    }
+
+    function proposeThirtyStudents() {
+        syncClassNameInput();
+        const all = [...initialUnassigned];
+        proposedList = all.slice(0, MINIMUM_CLASS_SIZE);
+        availablePool = all.slice(MINIMUM_CLASS_SIZE);
+        renderProposalWorkspace();
+    }
+
+    function removeFromProposal(studentId) {
+        const idx = proposedList.findIndex(s => s.StudentId === studentId);
+        if (idx !== -1) {
+            const removed = proposedList.splice(idx, 1)[0];
+            availablePool.push(removed);
+            availablePool.sort((a, b) => (a.StudentCode || '').localeCompare(b.StudentCode || ''));
+            renderProposalWorkspace();
+        }
+    }
+
+    function addToProposal(studentId) {
+        if (proposedList.length >= MAXIMUM_CLASS_SIZE) {
+            alert(`Maximum class size is ${MAXIMUM_CLASS_SIZE} students.`);
+            return;
+        }
+        const idx = availablePool.findIndex(s => s.StudentId === studentId);
+        if (idx !== -1) {
+            const added = availablePool.splice(idx, 1)[0];
+            proposedList.push(added);
+            proposedList.sort((a, b) => (a.StudentCode || '').localeCompare(b.StudentCode || ''));
+            renderProposalWorkspace();
+        }
+    }
+
+    function renderProposalWorkspace() {
+        document.getElementById('proposedCountText').innerText = proposedList.length;
+        document.getElementById('remainingCountText').innerText = availablePool.length;
+        document.getElementById('btnApproveClass').disabled = (proposedList.length < MINIMUM_CLASS_SIZE || proposedList.length > MAXIMUM_CLASS_SIZE);
+
+        const propBody = document.getElementById('proposedTableBody');
+        propBody.innerHTML = '';
+
+        if (proposedList.length === 0) {
+            propBody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">Click <strong>"Propose 30 Students"</strong> to load students.</td></tr>`;
+        } else {
+            proposedList.forEach((s, i) => {
+                propBody.innerHTML += `
+                    <tr>
+                        <td class="ps-2 text-muted fw-bold">${i + 1}</td>
+                        <td><span class="badge bg-primary font-monospace">${s.StudentCode}</span></td>
+                        <td class="fw-bold text-dark">${s.FullName}</td>
+                        <td><small class="text-muted">${s.Email}</small></td>
+                        <td class="text-end pe-2">
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeFromProposal(${s.StudentId})">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        const poolBody = document.getElementById('unassignedPoolBody');
+        poolBody.innerHTML = '';
+        const q = (document.getElementById('unassignedSearchInput').value || '').trim().toLowerCase();
+
+        const filteredPool = availablePool.filter(s =>
+            !q ||
+            (s.StudentCode || '').toLowerCase().includes(q) ||
+            (s.FullName || '').toLowerCase().includes(q)
+        );
+
+        if (filteredPool.length === 0) {
+            poolBody.innerHTML = `<tr><td colspan="3" class="text-center py-4 text-muted small">No unassigned students remaining.</td></tr>`;
+        } else {
+            filteredPool.forEach(s => {
+                poolBody.innerHTML += `
+                    <tr>
+                        <td><span class="badge bg-secondary font-monospace">${s.StudentCode}</span></td>
+                        <td class="fw-bold text-dark">${s.FullName}</td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addToProposal(${s.StudentId})">
+                                <i class="bi bi-plus-lg"></i>
+                            </button>
+                        </td>
+                    </tr>`;
+            });
+        }
+    }
+
+    function submitApproveClass() {
+        syncClassNameInput();
+        if (proposedList.length < MINIMUM_CLASS_SIZE) return;
+        document.getElementById('hiddenApprovedIdsJson').value = JSON.stringify(proposedList.map(s => s.StudentId));
+        document.getElementById('approveClassForm').submit();
+    }
+
+    // ANTI-CONFLICT ENGINE: Locks occupied Time Slots (for Fixed Class / Lecturer) and occupied Rooms
+    function refreshConflictFreeOptions() {
+        const fixedClass = (document.getElementById('asgFixedClass')?.value || '').toLowerCase();
+        const lecturer = (document.getElementById('asgLecturer')?.value || '').toLowerCase();
+        const dayPattern = (document.getElementById('asgDayPattern')?.value || '').toLowerCase();
+        const slotSelect = document.getElementById('asgTimeSlot');
+        if (!slotSelect) return;
+
+        let firstFreeSlot = null;
+
+        Array.from(slotSelect.options).forEach(opt => {
+            const baseSlot = opt.value;
+            const slotLower = baseSlot.toLowerCase();
+
+            const classBusy = occupiedSchedules.find(x =>
+                (x.DayPattern || '').toLowerCase() === dayPattern &&
+                (x.TimeSlot || '').toLowerCase() === slotLower &&
+                (x.FixedClassName || '').toLowerCase() === fixedClass &&
+                fixedClass !== ''
+            );
+
+            const lecturerBusy = occupiedSchedules.find(x =>
+                (x.DayPattern || '').toLowerCase() === dayPattern &&
+                (x.TimeSlot || '').toLowerCase() === slotLower &&
+                (x.LecturerEmail || '').toLowerCase() === lecturer
+            );
+
+            if (classBusy) {
+                opt.disabled = true;
+                opt.text = `${baseSlot} [Class Busy: ${classBusy.ClassName}]`;
+            } else if (lecturerBusy) {
+                opt.disabled = true;
+                opt.text = `${baseSlot} [Lecturer Busy: ${lecturerBusy.ClassName}]`;
+            } else {
+                opt.disabled = false;
+                opt.text = baseSlot;
+                if (!firstFreeSlot) firstFreeSlot = baseSlot;
+            }
+        });
+
+        if (slotSelect.selectedOptions.length > 0 && slotSelect.selectedOptions[0].disabled && firstFreeSlot) {
+            slotSelect.value = firstFreeSlot;
+        }
+
+        refreshRoomAvailability();
+    }
+
+    function refreshRoomAvailability() {
+        const dayPattern = (document.getElementById('asgDayPattern')?.value || '').toLowerCase();
+        const timeSlot = (document.getElementById('asgTimeSlot')?.value || '').toLowerCase();
+        const roomSelect = document.getElementById('asgRoomNumber');
+        if (!roomSelect) return;
+
+        let firstFreeRoom = null;
+
+        Array.from(roomSelect.options).forEach(opt => {
+            const baseRoom = opt.value;
+            const roomLower = baseRoom.toLowerCase();
+
+            const conflict = occupiedSchedules.find(x =>
+                (x.DayPattern || '').toLowerCase() === dayPattern &&
+                (x.TimeSlot || '').toLowerCase() === timeSlot &&
+                (x.RoomNumber || '').toLowerCase() === roomLower
+            );
+
+            if (conflict) {
+                opt.disabled = true;
+                opt.text = `${baseRoom} [Occupied: ${conflict.ClassName}]`;
+            } else {
+                opt.disabled = false;
+                opt.text = baseRoom;
+                if (!firstFreeRoom) firstFreeRoom = baseRoom;
+            }
+        });
+
+        if (roomSelect.selectedOptions.length > 0 && roomSelect.selectedOptions[0].disabled && firstFreeRoom) {
+            roomSelect.value = firstFreeRoom;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        proposeThirtyStudents();
+        refreshConflictFreeOptions();
+    });
+</script>

@@ -1,0 +1,623 @@
+﻿@model SIMS.Web.Models.AdminAnalyticsViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Analytics Dashboard";
+}
+
+<style>
+    .bento-canvas {
+        background: #f4f7fb;
+        border-radius: 26px;
+        padding: 22px;
+        border: 1px solid #e8eef6;
+    }
+
+    .subdash-nav {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        background: #ffffff;
+        padding: 6px;
+        border-radius: 16px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+    }
+
+        .subdash-nav .nav-link {
+            border: none;
+            border-radius: 12px;
+            padding: 9px 18px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #64748b;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.22s ease;
+        }
+
+            .subdash-nav .nav-link:hover {
+                color: #1d74f5;
+                background: #f0f7ff;
+            }
+
+            .subdash-nav .nav-link.active {
+                background: linear-gradient(135deg, #1d74f5 0%, #2563eb 100%);
+                color: #ffffff;
+                box-shadow: 0 6px 16px rgba(29, 116, 245, 0.28);
+            }
+
+    .bento-card {
+        background: #ffffff;
+        border-radius: 20px;
+        border: 1px solid #eef2f7;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.035);
+        padding: 22px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+        .bento-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(29, 116, 245, 0.08);
+        }
+
+    .bento-title {
+        font-size: 0.98rem;
+        font-weight: 700;
+        color: #1e293b;
+        margin: 0;
+    }
+
+    .bento-subtitle {
+        font-size: 0.75rem;
+        color: #94a3b8;
+    }
+
+    .mini-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+        .mini-switch span {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #64748b;
+        }
+
+        .mini-switch .active {
+            background: #1d74f5;
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(29, 116, 245, 0.3);
+        }
+
+    .legend-bar {
+        display: inline-block;
+        width: 22px;
+        height: 5px;
+        border-radius: 99px;
+        vertical-align: middle;
+    }
+
+    .legend-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 6px;
+    }
+
+    .donut-wrap {
+        position: relative;
+        width: 165px;
+        height: 165px;
+        margin: 12px auto;
+    }
+
+    .donut-center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+    }
+
+        .donut-center .pct {
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1;
+        }
+
+    .segmented-track {
+        display: flex;
+        height: 38px;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #eef2f7;
+        gap: 2px;
+        margin: 16px 0 20px;
+    }
+
+    .segmented-piece {
+        height: 100%;
+        transition: width 0.5s ease;
+    }
+
+    .step-badge {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid #cbd5e1;
+        display: inline-block;
+        flex-shrink: 0;
+    }
+
+        .step-badge.filled {
+            box-shadow: 0 0 0 3px rgba(29, 116, 245, 0.16);
+        }
+
+    .filter-pill-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #e8f1fe;
+        padding: 3px;
+        border-radius: 999px;
+    }
+
+    .filter-pill-btn {
+        border: none;
+        background: transparent;
+        color: #475569;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 4px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+        .filter-pill-btn.active {
+            background: #3b49df;
+            color: #ffffff;
+            box-shadow: 0 4px 10px rgba(59, 73, 223, 0.35);
+        }
+
+    .ruler-scale-box {
+        position: relative;
+        padding: 28px 8px 18px;
+    }
+
+    .ruler-ticks {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        height: 46px;
+    }
+
+    .ruler-tick {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        flex: 1;
+    }
+
+        .ruler-tick span {
+            font-size: 0.68rem;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+
+        .ruler-tick i {
+            display: block;
+            width: 2px;
+            height: 24px;
+            background: #cbd5e1;
+            border-radius: 2px;
+        }
+
+    .ruler-pill-marker {
+        position: absolute;
+        top: 26px;
+        transform: translateX(-50%);
+        width: 38px;
+        height: 50px;
+        border-radius: 19px;
+        background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+        color: #ffffff;
+        font-size: 0.82rem;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 8px 20px rgba(29, 116, 245, 0.45);
+        z-index: 3;
+    }
+
+    .kpi-trio-val {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.1;
+    }
+
+    .kpi-trio-lbl {
+        font-size: 0.72rem;
+        font-weight: 600;
+        margin-top: 4px;
+    }
+
+    .date-square {
+        background: #eff4fb;
+        border-radius: 16px;
+        width: 76px;
+        min-height: 82px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+        .date-square .month {
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #64748b;
+        }
+
+        .date-square .day {
+            font-size: 1.85rem;
+            font-weight: 800;
+            color: #1e293b;
+            line-height: 1;
+            margin-top: 2px;
+        }
+
+    .event-pill {
+        border-radius: 10px;
+        padding: 7px 12px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .acc-icon-circle {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: #e8f1fe;
+        color: #1d74f5;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+        flex-shrink: 0;
+    }
+
+    .sleek-progress {
+        height: 8px;
+        background: #e8eef6;
+        border-radius: 99px;
+        overflow: hidden;
+        flex: 1;
+    }
+
+    .sleek-progress-bar {
+        height: 100%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #1d74f5 0%, #3b82f6 100%);
+    }
+</style>
+
+<!-- Header -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="fw-bolder text-dark mb-0">Executive Analytics Hub</h4>
+        <div class="text-muted small">Organized into focused sub-dashboards for quick executive review</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="ExportAnalyticsCsv" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold shadow-sm" style="background:#1d74f5; border-color:#1d74f5;">
+            <i class="bi bi-download me-1"></i> Export Summary (CSV)
+        </a>
+        <a asp-controller="Admin" asp-action="Dashboard" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
+            <i class="bi bi-shield-lock me-1"></i> Accounts &amp; CSV
+        </a>
+    </div>
+</div>
+
+<!-- Main Bento Wrapper with Sub-Dashboard Tabs -->
+<div class="bento-canvas">
+    <!-- Sub-Dashboard Navigation -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <ul class="nav subdash-nav" id="analyticsSubDashTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-overview-btn" data-bs-toggle="tab" data-bs-target="#pane-overview" type="button" role="tab">
+                    <i class="bi bi-speedometer2"></i> Overview &amp; Academic Health
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-cohorts-btn" data-bs-toggle="tab" data-bs-target="#pane-cohorts" type="button" role="tab">
+                    <i class="bi bi-bar-chart-line"></i> Cohorts &amp; Majors
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-operations-btn" data-bs-toggle="tab" data-bs-target="#pane-operations" type="button" role="tab">
+                    <i class="bi bi-calendar2-week"></i> Schedule &amp; Accounts
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <!-- 3 Partial View Sub-Dashboards -->
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="pane-overview" role="tabpanel">
+            <partial name="_OverviewTab" model="Model" />
+        </div>
+
+        <div class="tab-pane fade" id="pane-cohorts" role="tabpanel">
+            <partial name="_CohortsMajorsTab" model="Model" />
+        </div>
+
+        <div class="tab-pane fade" id="pane-operations" role="tabpanel">
+            <partial name="_OperationsTab" model="Model" />
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script>
+        const primaryBlue = '#1d74f5';
+        const accentOrange = '#fb923c';
+        const gridColor = '#f1f5f9';
+
+        const cohortLabels = @Html.Raw(JsonSerializer.Serialize(Model.CohortLabels));
+        const cohortCounts = @Html.Raw(JsonSerializer.Serialize(Model.CohortStudentCounts));
+        const generalLabels = @Html.Raw(JsonSerializer.Serialize(Model.GeneralLabels));
+        const generalPrimary = @Html.Raw(JsonSerializer.Serialize(Model.GeneralPrimarySeries));
+        const generalSecondary = @Html.Raw(JsonSerializer.Serialize(Model.GeneralSecondarySeries));
+        const scheduleLabels = @Html.Raw(JsonSerializer.Serialize(Model.ScheduleMajorLabels));
+        const scheduleA = @Html.Raw(JsonSerializer.Serialize(Model.ScheduleSeriesA));
+        const scheduleB = @Html.Raw(JsonSerializer.Serialize(Model.ScheduleSeriesB));
+        const weekdayLabels = @Html.Raw(JsonSerializer.Serialize(Model.WeekdayLabels));
+        const weekdayData = @Html.Raw(JsonSerializer.Serialize(Model.WeekdayScheduleCounts));
+
+        const initialized = { overview: false, cohorts: false, operations: false };
+
+        function initOverviewCharts() {
+            if (initialized.overview) return;
+            initialized.overview = true;
+
+            new Chart(document.getElementById('passDonutChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Passed / Active', 'At Risk / Inactive'],
+                    datasets: [{
+                        data: [@Model.PassedEnrollments, @(Model.FailedOrStudyingEnrollments == 0 && Model.PassedEnrollments == 0 ? 1 : Model.FailedOrStudyingEnrollments)],
+                        backgroundColor: [primaryBlue, accentOrange],
+                        borderWidth: 0,
+                        borderRadius: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '78%',
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function initCohortsCharts() {
+            if (initialized.cohorts) return;
+            initialized.cohorts = true;
+
+            // General Wave Area Chart
+            const waveCtx = document.getElementById('generalWaveChart').getContext('2d');
+            const waveGrad = waveCtx.createLinearGradient(0, 0, 0, 220);
+            waveGrad.addColorStop(0, 'rgba(29, 116, 245, 0.22)');
+            waveGrad.addColorStop(1, 'rgba(29, 116, 245, 0.01)');
+
+            const waveChart = new Chart(waveCtx, {
+                type: 'line',
+                data: {
+                    labels: generalLabels,
+                    datasets: [
+                        {
+                            label: 'Total Students',
+                            data: generalPrimary,
+                            borderColor: '#60a5fa',
+                            backgroundColor: waveGrad,
+                            borderWidth: 2.5,
+                            tension: 0.45,
+                            fill: true,
+                            pointRadius: 5,
+                            pointBackgroundColor: generalPrimary.map((_, i) => i % 2 === 0 ? accentOrange : primaryBlue),
+                            pointBorderColor: '#ffffff',
+                            pointBorderWidth: 2
+                        },
+                        {
+                            label: 'Active Students',
+                            data: generalSecondary,
+                            borderColor: accentOrange,
+                            borderDash: [5, 5],
+                            borderWidth: 2,
+                            tension: 0.45,
+                            fill: false,
+                            pointRadius: 4,
+                            pointBackgroundColor: accentOrange,
+                            hidden: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { color: gridColor }, ticks: { color: '#94a3b8', font: { size: 11 } } },
+                        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: '#94a3b8', precision: 0, font: { size: 11 } } }
+                    }
+                }
+            });
+
+            document.querySelectorAll('#generalFilterBar .filter-pill-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('#generalFilterBar .filter-pill-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    const mode = btn.getAttribute('data-mode');
+                    waveChart.data.datasets[0].hidden = (mode === 'active');
+                    waveChart.data.datasets[1].hidden = (mode === 'all');
+                    waveChart.update();
+                });
+            });
+
+            // Intake Trend Line Chart
+            new Chart(document.getElementById('intakeTrendChart'), {
+                type: 'line',
+                data: {
+                    labels: cohortLabels,
+                    datasets: [{
+                        label: 'Students',
+                        data: cohortCounts,
+                        borderColor: primaryBlue,
+                        borderWidth: 2.4,
+                        tension: 0.08,
+                        pointBackgroundColor: cohortCounts.map((_, i) => i % 2 === 1 ? accentOrange : primaryBlue),
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 2,
+                        pointRadius: 6,
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#64748b', font: { weight: '600' } } },
+                        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: '#94a3b8', precision: 0 } }
+                    }
+                }
+            });
+
+            // Cohort Arch Pillars Chart
+            new Chart(document.getElementById('cohortArchChart'), {
+                type: 'bar',
+                data: {
+                    labels: cohortLabels,
+                    datasets: [{
+                        label: 'Students',
+                        data: cohortCounts,
+                        backgroundColor: primaryBlue,
+                        borderRadius: { topLeft: 28, topRight: 28, bottomLeft: 6, bottomRight: 6 },
+                        borderSkipped: false,
+                        barPercentage: 0.62
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#64748b', font: { weight: '600' } } },
+                        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: '#94a3b8', precision: 0 } }
+                    }
+                }
+            });
+        }
+
+        function initOperationsCharts() {
+            if (initialized.operations) return;
+            initialized.operations = true;
+
+            // Grouped Bar Chart (Total vs Assigned Class)
+            new Chart(document.getElementById('mainScheduleBarChart'), {
+                type: 'bar',
+                data: {
+                    labels: scheduleLabels,
+                    datasets: [
+                        {
+                            label: 'Total by Major',
+                            data: scheduleA,
+                            backgroundColor: primaryBlue,
+                            borderRadius: 8,
+                            barPercentage: 0.65,
+                            categoryPercentage: 0.55
+                        },
+                        {
+                            label: 'Assigned Class',
+                            data: scheduleB,
+                            backgroundColor: accentOrange,
+                            borderRadius: 8,
+                            barPercentage: 0.65,
+                            categoryPercentage: 0.55
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#64748b', font: { weight: '600' } } },
+                        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: '#94a3b8', precision: 0 } }
+                    }
+                }
+            });
+
+            // Weekly Load Slim Bars
+            const maxWeek = Math.max(5, ...weekdayData);
+            new Chart(document.getElementById('weeklySlimChart'), {
+                type: 'bar',
+                data: {
+                    labels: weekdayLabels,
+                    datasets: [
+                        {
+                            label: 'Scheduled Sessions',
+                            data: weekdayData,
+                            backgroundColor: primaryBlue,
+                            borderRadius: 99,
+                            borderSkipped: false,
+                            barThickness: 14
+                        },
+                        {
+                            label: 'Remaining Capacity',
+                            data: weekdayData.map(v => Math.max(0, maxWeek - v)),
+                            backgroundColor: '#e8eef6',
+                            borderRadius: 99,
+                            borderSkipped: false,
+                            barThickness: 14
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { stacked: true, grid: { display: false }, ticks: { color: '#64748b', font: { weight: '600' } } },
+                        y: { stacked: true, beginAtZero: true, grid: { color: gridColor }, ticks: { color: '#94a3b8', precision: 0 } }
+                    }
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', initOverviewCharts);
+
+        document.getElementById('tab-cohorts-btn').addEventListener('shown.bs.tab', initCohortsCharts);
+        document.getElementById('tab-operations-btn').addEventListener('shown.bs.tab', initOperationsCharts);
+    </script>
+}

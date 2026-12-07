@@ -1,0 +1,182 @@
+﻿@model SIMS.Web.Models.AdminAnalyticsViewModel
+@{
+    double gaugeRatio = Math.Clamp(Model.ActiveRatePercent / 100.0, 0.0, 1.0);
+    double needleAngle = -90.0 + (gaugeRatio * 180.0);
+    double scorePosPercent = Math.Clamp(Model.AverageTotalScore, 5.0, 95.0);
+}
+
+<div class="row g-3">
+    <!-- Card 1: System KPIs + Semi-Circle Gauge -->
+    <div class="col-lg-5">
+        <div class="bento-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h6 class="bento-title">System KPIs &amp; Active Rate</h6>
+                    <div class="bento-subtitle">Real-time SQL Server snapshot</div>
+                </div>
+                <div class="mini-switch">
+                    <span class="active">Live</span>
+                </div>
+            </div>
+
+            <div class="row text-center g-2 mb-3">
+                <div class="col-4">
+                    <div class="p-2 rounded-4" style="background:#f8fafc;">
+                        <div class="kpi-trio-val">@Model.TotalCourses</div>
+                        <div class="kpi-trio-lbl text-success">Courses</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-2 rounded-4" style="background:#f8fafc;">
+                        <div class="kpi-trio-val">@Model.TotalClasses</div>
+                        <div class="kpi-trio-lbl text-primary">Classes</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-2 rounded-4" style="background:#f8fafc;">
+                        <div class="kpi-trio-val">@Model.TotalStudents.ToString("N0")</div>
+                        <div class="kpi-trio-lbl text-muted">Students</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Semi-Circle SVG Gauge -->
+            <div class="text-center position-relative mt-auto">
+                <svg viewBox="0 0 220 125" class="w-100" style="max-width: 230px;">
+                    <defs>
+                        <linearGradient id="gaugeArcGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                            <stop offset="0%" stop-color="#1d74f5" />
+                            <stop offset="55%" stop-color="#38bdf8" />
+                            <stop offset="100%" stop-color="#10b981" />
+                        </linearGradient>
+                    </defs>
+                    <path d="M 25 110 A 85 85 0 0 1 195 110" fill="none" stroke="#e8eef6" stroke-width="11" stroke-linecap="round" />
+                    <path d="M 25 110 A 85 85 0 0 1 195 110" fill="none" stroke="url(#gaugeArcGrad)" stroke-width="11" stroke-linecap="round"
+                          stroke-dasharray="267" stroke-dashoffset="@((267 * (1 - gaugeRatio)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" />
+                    <g transform="translate(110, 110) rotate(@needleAngle.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))">
+                        <polygon points="-4,0 0,-68 4,0" fill="#1d74f5" />
+                        <circle cx="0" cy="0" r="6" fill="#0f172a" />
+                    </g>
+                </svg>
+                <div class="d-flex justify-content-between px-3" style="margin-top:-10px; font-size:0.72rem;">
+                    <div class="text-start">
+                        <div class="text-muted">Begin</div>
+                        <div class="fw-bold text-dark">0%</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="fw-bolder text-primary">@Model.ActiveRatePercent.ToString("0.0")% Active</div>
+                        <div class="bento-subtitle">@Model.VerifiedRatePercent.ToString("0.0")% Verified</div>
+                    </div>
+                    <div class="text-end">
+                        <div class="text-muted">Target</div>
+                        <div class="fw-bold text-dark">100%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 2: Academic Health Donut -->
+    <div class="col-lg-4">
+        <div class="bento-card">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <div>
+                    <h6 class="bento-title">Academic Health</h6>
+                    <div class="bento-subtitle">Overall pass &amp; standing ratio</div>
+                </div>
+                <div class="mini-switch">
+                    <span>Term</span>
+                    <span class="active">Year</span>
+                </div>
+            </div>
+
+            <div class="donut-wrap my-auto">
+                <canvas id="passDonutChart"></canvas>
+                <div class="donut-center">
+                    <span class="pct">@Model.PassRatePercent.ToString("0")%</span>
+                    <span class="bento-subtitle">Pass / Active</span>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-auto pt-2 small">
+                <span class="text-muted fw-semibold">
+                    Passed (@Model.PassedEnrollments) <span class="legend-bar ms-1" style="background:#1d74f5;"></span>
+                </span>
+                <span class="text-muted fw-semibold">
+                    At Risk (@Model.FailedOrStudyingEnrollments) <span class="legend-bar ms-1" style="background:#fb923c;"></span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 3: Today Date & Academic Policy -->
+    <div class="col-lg-3">
+        <div class="bento-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="bento-title">Academic Status</h6>
+                <span class="badge bg-primary bg-opacity-10 text-primary" style="font-size:0.68rem;">Singleton</span>
+            </div>
+
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <div class="date-square">
+                    <span class="month">@DateTime.Now.ToString("MMM").ToUpper()</span>
+                    <span class="day">@DateTime.Now.ToString("dd")</span>
+                </div>
+                <div class="lh-sm">
+                    <div class="fw-bolder text-dark">@Model.ActiveTermDuration</div>
+                    <div class="bento-subtitle mt-1">@Model.TotalEnrollments.ToString("N0") active enrollments</div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-column gap-2 mt-auto">
+                <div class="event-pill text-white" style="background:#1d74f5;">
+                    <i class="bi bi-calendar3 me-1"></i>@Model.ConfigTotalSessions sessions / course
+                </div>
+                <div class="event-pill" style="background:#e8f1fe; color:#1e40af;">
+                    <i class="bi bi-building me-1"></i>@Model.ConfigRoomCount rooms • Max @Model.ConfigMaxAbsencePercent.ToString("0")% abs
+                </div>
+                <div class="event-pill text-white" style="background:#fb923c;">
+                    <i class="bi bi-inbox me-1"></i>@Model.PendingServiceRequests pending service tickets
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 4: Average Score Scale Ruler (Full Width, Airy) -->
+    <div class="col-12">
+        <div class="bento-card">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
+                <div>
+                    <h6 class="bento-title">Average Score Scale (40% Midterm + 60% Final)</h6>
+                    <div class="bento-subtitle">Pass threshold configured via <code>AcademicConfigManager</code>: <strong class="text-primary">&ge; @Model.ConfigPassScore.ToString("0") / 100</strong></div>
+                </div>
+                <div class="mini-switch">
+                    <span>Weighted</span>
+                    <span class="active">Avg: @Model.AverageTotalScore.ToString("0.0")</span>
+                </div>
+            </div>
+
+            <div class="ruler-scale-box px-md-4">
+                <div class="ruler-pill-marker" style="left: @scorePosPercent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%;" title="Average Total Score: @Model.AverageTotalScore">
+                    @Model.AverageTotalScore.ToString("0")
+                </div>
+                <div class="ruler-ticks">
+                    @for (int tick = 10; tick <= 100; tick += 10)
+                    {
+                        <div class="ruler-tick">
+                            <span>@tick</span>
+                            <i></i>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between text-muted px-md-4 pt-2" style="font-size:0.75rem; font-weight:600;">
+                <span>Fail (&lt;65)</span>
+                <span class="text-primary">Pass (65 – 79)</span>
+                <span class="text-info">Merit (80 – 89)</span>
+                <span class="text-success">Distinction (90 – 100)</span>
+            </div>
+        </div>
+    </div>
+</div>

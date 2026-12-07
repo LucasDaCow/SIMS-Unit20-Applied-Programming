@@ -1,0 +1,37 @@
+﻿@{
+    ViewData["Title"] = "Nhập Mã PIN Xác Thực";
+}
+
+<div class="card shadow border-0 rounded-4 p-4 mx-auto mt-4" style="max-width: 500px;">
+    <h4 class="fw-bold text-primary mb-2">
+        <i class="bi bi-shield-lock-fill me-2"></i>Nhập Mã PIN Bảo Mật
+    </h4>
+    <p class="text-muted small">
+        Một mã PIN gồm 6 chữ số đã được gửi tới email trúng tuyển <strong>@ViewBag.Email</strong>.
+    </p>
+
+    <div class="alert alert-warning small">
+        <i class="bi bi-envelope-paper-fill me-1"></i>
+        <strong>[Hộp thư đến giả lập]:</strong> Mã PIN đăng nhập hệ thống SIMS của bạn là:
+        <span class="badge bg-dark fs-6">@ViewBag.GeneratedPin</span>
+    </div>
+
+    @if (ViewBag.Error != null)
+    {
+        <div class="alert alert-danger small fw-bold">@ViewBag.Error</div>
+    }
+
+    <form asp-action="VerifyPin" method="post">
+        <input type="hidden" name="studentId" value="@ViewBag.StudentId" />
+        <input type="hidden" name="email" value="@ViewBag.Email" />
+        <input type="hidden" name="expectedPin" value="@ViewBag.GeneratedPin" />
+
+        <div class="mb-3">
+            <label class="form-label fw-bold">Nhập mã PIN 6 số:</label>
+            <input type="text" name="enteredPin" class="form-control form-control-lg text-center fw-bold letter-spacing-2" placeholder="000000" maxlength="6" required />
+        </div>
+        <button type="submit" class="btn btn-primary w-100 fw-bold">
+            Xác nhận Mã PIN & Đăng nhập
+        </button>
+    </form>
+</div>

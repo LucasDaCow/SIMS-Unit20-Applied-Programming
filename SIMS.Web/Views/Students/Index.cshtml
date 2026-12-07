@@ -1,0 +1,345 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.StudentFullProfileVm>
+@using SIMS.Web.Controllers
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Student Profiles";
+    var majors = AcademicMetaStore.FourMajors ?? Array.Empty<string>();
+    var cohorts = AcademicMetaStore.Cohorts ?? Array.Empty<string>();
+    string currentCohortFilter = ViewBag.CohortFilter ?? "All";
+    int pendingGradCount = ViewBag.PendingGradCount ?? 0;
+    var safeModel = Model ?? Enumerable.Empty<StudentFullProfileVm>();
+    var studentsDictJson = JsonSerializer.Serialize(safeModel.ToDictionary(s => s.StudentId, s => s));
+}
+
+<style>
+    .major-accordion .accordion-item {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px !important;
+        overflow: hidden;
+        margin-bottom: 10px;
+        background: #ffffff;
+    }
+
+    .major-accordion .accordion-button {
+        padding: 14px 20px;
+        background: #ffffff;
+        font-weight: 700;
+    }
+
+        .major-accordion .accordion-button:not(.collapsed) {
+            background: #f0f9ff;
+            color: #0284c7;
+            box-shadow: none;
+        }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="fw-bolder text-dark mb-0">Student Profiles (@safeModel.Count())</h4>
+            <small class="text-muted">Grouped by 4 Academic Majors • Sequential Cohort Codes</small>
+        </div>
+        <div class="d-flex gap-2">
+            @if (User.IsInRole("Admin"))
+            {
+                <a asp-action="GraduationQueue" class="btn btn-sm btn-outline-primary fw-bold">
+                    <i class="bi bi-award me-1"></i> Graduation Queue (@pendingGradCount)
+                </a>
+                <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="openAddStudentModal()">
+                    <i class="bi bi-person-plus-fill me-1"></i> Add Student
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (TempData["StudentSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["StudentSuccess"]
+        </div>
+    }
+    @if (TempData["StudentError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> @TempData["StudentError"]
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm rounded-4 p-2 px-3 mb-3 bg-white">
+        <div class="d-flex align-items-center flex-wrap gap-1">
+            <span class="small fw-bold text-secondary me-2">Cohort:</span>
+            <a asp-action="Index" asp-route-cohortFilter="All" class="btn btn-sm rounded-pill fw-bold @(currentCohortFilter == "All" ? "btn-primary" : "btn-outline-secondary")">
+                All (@safeModel.Count())
+            </a>
+            @foreach (var cohort in cohorts)
+            {
+                <a asp-action="Index" asp-route-cohortFilter="@cohort" class="btn btn-sm rounded-pill fw-bold @(currentCohortFilter == cohort ? "btn-primary" : "btn-outline-secondary")">
+                    @cohort (@AcademicMetaStore.GetCohortCodePrefix(cohort))
+                </a>
+            }
+        </div>
+    </div>
+
+    <div class="accordion major-accordion" id="fourMajorsAccordion">
+        @for (int mIdx = 0; mIdx < majors.Length; mIdx++)
+        {
+            string major = majors[mIdx];
+            string collapseId = $"majorCollapse_{mIdx}";
+            var majorStudents = safeModel
+            .Where(s => s != null && string.Equals(s.Major, major, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(s => s.StudentCode)
+            .ToList();
+
+            <div class="accordion-item shadow-sm">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId">
+                        <div class="d-flex justify-content-between align-items-center w-100 me-3">
+                            <span><i class="bi bi-mortarboard-fill text-primary me-2"></i>@major</span>
+                            <span class="badge bg-primary rounded-pill">@majorStudents.Count</span>
+                        </div>
+                    </button>
+                </h2>
+                <div id="@collapseId" class="accordion-collapse collapse" data-bs-parent="#fourMajorsAccordion">
+                    <div class="accordion-body p-0 bg-white">
+                        @if (!majorStudents.Any())
+                        {
+                            <div class="p-3 text-center text-muted small">No students in @major.</div>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="ps-4">Code</th>
+                                            <th>Full Name</th>
+                                            <th>Email</th>
+                                            <th class="text-center">Cohort</th>
+                                            <th class="text-center">Semester</th>
+                                            <th class="text-center">Courses</th>
+                                            <th class="text-center">Status</th>
+                                            <th class="text-end pe-4">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var student in majorStudents)
+                                        {
+                                            <tr class="@(student.IsSuspended ? "table-danger" : "")">
+                                                <td class="ps-4"><span class="badge bg-primary font-monospace">@student.StudentCode</span></td>
+                                                <td class="fw-bold text-dark">@student.FullName</td>
+                                                <td><small class="text-muted">@student.Email</small></td>
+                                                <td class="text-center"><span class="badge bg-info text-dark">@student.IntakeCohort</span></td>
+                                                <td class="text-center"><span class="badge bg-light text-dark border">Sem @student.CurrentSemester</span></td>
+                                                <td class="text-center"><span class="badge bg-secondary">@(student.CurrentCourses?.Count ?? 0)</span></td>
+                                                <td class="text-center">
+                                                    <span class="badge @(student.IsSuspended ? "bg-danger" : "bg-success")">
+                                                        @(student.IsSuspended ? "Suspended" : "Active")
+                                                    </span>
+                                                </td>
+                                                <td class="text-end pe-4">
+                                                    <!-- EYE ICON ONLY -->
+                                                    <button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="inspectStudentById(@student.StudentId)" title="View Student Details">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                    @if (User.IsInRole("Admin"))
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEditStudentById(@student.StudentId)" title="Edit Student">
+                                                            <i class="bi bi-pencil"></i>
+                                                        </button>
+                                                        <form asp-action="ToggleSuspendStudent" method="post" class="d-inline">
+                                                            <input type="hidden" name="studentId" value="@student.StudentId" />
+                                                            <button type="submit" class="btn btn-sm @(student.IsSuspended ? "btn-success" : "btn-outline-danger")" title="@(student.IsSuspended ? "Activate" : "Suspend")">
+                                                                <i class="bi @(student.IsSuspended ? "bi-check-lg" : "bi-slash-circle")"></i>
+                                                            </button>
+                                                        </form>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- STUDENT DETAILS MODAL -->
+<div class="modal fade" id="inspectStudentModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-3 px-4">
+                <div>
+                    <span class="badge bg-info text-dark mb-1" id="insCohortMajor"></span>
+                    <h5 class="modal-title fw-bold mb-0" id="insFullName"></h5>
+                    <small class="text-white-50" id="insEmailPhone"></small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Course &amp; Class</th>
+                                <th>Lecturer</th>
+                                <th class="text-center">Absence Rate</th>
+                                <th class="text-center">Total Score</th>
+                            </tr>
+                        </thead>
+                        <tbody id="insCoursesBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- CLEAN ADD / EDIT STUDENT MODAL FORM -->
+<div class="modal fade" id="studentFormModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form asp-action="SaveStudent" method="post">
+                <div class="modal-header bg-light py-3">
+                    <h6 class="modal-title fw-bold text-dark" id="studentFormTitle">Student Profile</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="studentId" id="sfStudentId" value="0" />
+                    <input type="hidden" name="studentCode" id="sfStudentCode" value="" />
+                    <input type="hidden" name="enrolledSemester" id="sfEnrolledSem" value="Fall 2026" />
+
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Full Name</label>
+                            <input type="text" name="fullName" id="sfFullName" class="form-control" required />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Email Address</label>
+                            <input type="email" name="admissionEmail" id="sfEmail" class="form-control" required />
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-bold small mb-1">Major</label>
+                            <select name="major" id="sfMajor" class="form-select fw-bold">
+                                @foreach (var major in majors)
+                                {
+                                    <option value="@major">@major</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small mb-1">Cohort</label>
+                            <select name="intakeCohort" id="sfCohort" class="form-select fw-bold">
+                                @foreach (var cohort in cohorts)
+                                {
+                                    <option value="@cohort">@cohort (@AcademicMetaStore.GetCohortCodePrefix(cohort))</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small mb-1">Date of Birth</label>
+                            <input type="date" name="dateOfBirth" id="sfDob" class="form-control" value="2006-01-01" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small mb-1">Gender</label>
+                            <select name="gender" id="sfGender" class="form-select">
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small mb-1">Semester (1–6)</label>
+                            <input type="number" name="currentSemester" id="sfCurrentSemester" class="form-control" min="1" max="6" value="1" required />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Phone Number</label>
+                            <input type="text" name="phone" id="sfPhone" class="form-control" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const studentsMap = @Html.Raw(studentsDictJson);
+
+        function inspectStudentById(id) {
+            const s = studentsMap[id];
+            if (!s) return;
+
+            document.getElementById('insCohortMajor').innerText = `Cohort ${s.IntakeCohort} • ${s.Major}`;
+            document.getElementById('insFullName').innerText = `${s.FullName} (${s.StudentCode})`;
+            document.getElementById('insEmailPhone').innerText = `${s.Email} • Born: ${s.DateOfBirth} • Semester ${s.CurrentSemester}`;
+
+            const tbody = document.getElementById('insCoursesBody');
+            tbody.innerHTML = '';
+
+            if (!s.CurrentCourses || s.CurrentCourses.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center py-3 text-muted small">No courses assigned yet.</td></tr>';
+            } else {
+                s.CurrentCourses.forEach(c => {
+                    const scoreText = (c.TotalScore !== null && c.TotalScore !== undefined)
+                        ? `<strong>${c.TotalScore} / 100</strong>`
+                        : '<span class="text-muted small">In Progress</span>';
+
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>
+                                <span class="badge bg-primary me-1">${c.CourseCode}</span>
+                                <strong>${c.CourseName}</strong>
+                                <div class="small text-muted">Class: ${c.ClassName}</div>
+                            </td>
+                            <td><code>${c.LecturerEmail}</code></td>
+                            <td class="text-center fw-bold ${c.AbsencePercent > 20 ? 'text-danger' : 'text-success'}">${c.AbsencePercent}%</td>
+                            <td class="text-center">${scoreText}</td>
+                        </tr>`;
+                });
+            }
+
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('inspectStudentModal')).show();
+        }
+
+        function openAddStudentModal() {
+            document.getElementById('sfStudentId').value = 0;
+            document.getElementById('sfStudentCode').value = '';
+            document.getElementById('sfFullName').value = '';
+            document.getElementById('sfMajor').value = 'Software Engineering';
+            document.getElementById('sfCohort').value = 'K1';
+            document.getElementById('sfCurrentSemester').value = 1;
+            document.getElementById('sfDob').value = '2006-01-01';
+            document.getElementById('sfGender').value = 'Male';
+            document.getElementById('sfPhone').value = '';
+            document.getElementById('sfEmail').value = '';
+            document.getElementById('studentFormTitle').innerText = 'Add Student';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('studentFormModal')).show();
+        }
+
+        function openEditStudentById(id) {
+            const s = studentsMap[id];
+            if (!s) return;
+
+            document.getElementById('sfStudentId').value = s.StudentId;
+            document.getElementById('sfStudentCode').value = s.StudentCode;
+            document.getElementById('sfFullName').value = s.FullName;
+            document.getElementById('sfMajor').value = s.Major;
+            document.getElementById('sfCohort').value = s.IntakeCohort;
+            document.getElementById('sfCurrentSemester').value = s.CurrentSemester;
+            document.getElementById('sfDob').value = s.DateOfBirth;
+            document.getElementById('sfGender').value = s.Gender;
+            document.getElementById('sfPhone').value = s.Phone;
+            document.getElementById('sfEmail').value = s.Email;
+            document.getElementById('studentFormTitle').innerText = 'Edit Student: ' + s.StudentCode;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('studentFormModal')).show();
+        }
+    </script>
+}

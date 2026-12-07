@@ -1,0 +1,1143 @@
+﻿@using Microsoft.AspNetCore.Localization
+@using System.Security.Claims
+@{
+    var requestCulture = Context.Features.Get<IRequestCultureFeature>();
+    var currentCulture = requestCulture?.RequestCulture.UICulture.Name ?? "en-US";
+    var userRole = User.FindFirstValue(ClaimTypes.Role) ?? "Guest";
+    var userEmail = User.FindFirstValue(ClaimTypes.Email) ?? "";
+    bool isLoggedIn = User.Identity != null && User.Identity.IsAuthenticated;
+    string currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    string currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+}
+<!DOCTYPE html>
+<html lang="@currentCulture">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - UniCore SIMS</title>
+
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+
+    <style>
+        :root {
+            --sidebar-width: 275px;
+            --sidebar-collapsed-width: 80px;
+            --primary-brand: #0284c7;
+            --primary-glow: #38bdf8;
+            --accent-indigo: #6366f1;
+            --surface-bg: #ffffff;
+            --glass-header: rgba(255, 255, 255, 0.92);
+            --glass-border: rgba(226, 232, 240, 0.8);
+            --mouse-x: -100px;
+            --mouse-y: -100px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--surface-bg);
+            color: #1e293b;
+            overflow-x: hidden;
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            position: relative;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .modal-backdrop {
+            z-index: 1050 !important;
+        }
+
+        .modal {
+            z-index: 1065 !important;
+            pointer-events: auto !important;
+        }
+
+        .modal-dialog, .modal-content {
+            pointer-events: auto !important;
+        }
+
+        /* ================= GOOGLE ANTIGRAVITY PARTICLE CANVAS ================= */
+        #antigravityCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .mouse-ambient-glow {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 1;
+            background: radial-gradient( 450px circle at var(--mouse-x) var(--mouse-y), rgba(2, 132, 199, 0.05), transparent 70% );
+            will-change: background;
+        }
+
+        .cursor-dot {
+            width: 6px;
+            height: 6px;
+            background-color: #0284c7;
+            border-radius: 50%;
+            position: fixed;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px rgba(2, 132, 199, 0.6);
+            transition: transform 0.1s ease-out;
+        }
+
+        .cursor-ring {
+            width: 32px;
+            height: 32px;
+            border: 1.5px solid rgba(2, 132, 199, 0.35);
+            border-radius: 50%;
+            position: fixed;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 9998;
+            transform: translate(-50%, -50%);
+            transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1), height 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, transform 0.08s ease-out;
+        }
+
+        body.cursor-hover .cursor-ring {
+            width: 46px;
+            height: 46px;
+            border-color: #0284c7;
+            background-color: rgba(2, 132, 199, 0.06);
+        }
+
+        /* ================= MASCOT ALEX MINI ================= */
+        .mascot-scroll-rail {
+            position: fixed;
+            top: 85px;
+            right: 25px;
+            bottom: 35px;
+            width: 2px;
+            background: linear-gradient(180deg, rgba(2, 132, 199, 0.2) 0%, rgba(99, 102, 241, 0.2) 100%);
+            border-radius: 10px;
+            z-index: 1038;
+            pointer-events: none;
+            opacity: 0.55;
+        }
+
+        .student-companion-wrapper {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1045;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            will-change: transform;
+            pointer-events: auto;
+            padding: 3px;
+            transform: translate3d(calc(100vw - 50px), 90px, 0);
+        }
+
+            .student-companion-wrapper.is-dragging {
+                cursor: grabbing !important;
+                transition: none !important;
+            }
+
+            .student-companion-wrapper.is-springing {
+                transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+            }
+
+        .companion-speech-bubble {
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--glass-border);
+            padding: 2px 7px;
+            border-radius: 8px;
+            font-size: 0.62rem;
+            font-weight: 750;
+            color: #0f172a;
+            box-shadow: 0 3px 10px rgba(2, 132, 199, 0.15);
+            max-width: 85px;
+            text-align: center;
+            pointer-events: none;
+            white-space: nowrap;
+            line-height: 1.25;
+            position: relative;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+        }
+
+            .companion-speech-bubble::after {
+                content: '';
+                position: absolute;
+                bottom: -4px;
+                left: 50%;
+                transform: translateX(-50%);
+                width: 0;
+                height: 0;
+                border-left: 3.5px solid transparent;
+                border-right: 3.5px solid transparent;
+                border-top: 4px solid #ffffff;
+            }
+
+        .companion-character-card {
+            width: 34px;
+            height: 42px;
+            flex-shrink: 0;
+            position: relative;
+            filter: drop-shadow(0 4px 10px rgba(2, 132, 199, 0.3));
+            transition: transform 0.25s ease, filter 0.25s ease;
+        }
+
+        .student-companion-wrapper:hover .companion-character-card {
+            filter: drop-shadow(0 6px 14px rgba(2, 132, 199, 0.45));
+            transform: scale(1.1);
+        }
+
+        .companion-character-card.is-walking .alex-leg-left {
+            animation: alexWalkLeft 0.35s infinite alternate ease-in-out;
+        }
+
+        .companion-character-card.is-walking .alex-leg-right {
+            animation: alexWalkRight 0.35s infinite alternate ease-in-out;
+        }
+
+        .companion-character-card.is-walking .alex-arm-left {
+            animation: alexArmSwing 0.35s infinite alternate ease-in-out;
+        }
+
+        .student-companion-wrapper.is-dragging .companion-character-card {
+            transform: scale(1.22) rotate(-5deg);
+            filter: drop-shadow(0 10px 18px rgba(2, 132, 199, 0.5));
+        }
+
+        .student-companion-wrapper.is-dragging .alex-arm-left {
+            transform: rotate(-130deg) !important;
+            transition: transform 0.2s ease;
+        }
+
+        .student-companion-wrapper.is-dragging .alex-arm-right {
+            transform: rotate(-40deg) !important;
+            transition: transform 0.2s ease;
+        }
+
+        .student-companion-wrapper.is-dragging .alex-leg-left {
+            animation: alexLegDangle 0.28s infinite alternate ease-in-out;
+        }
+
+        .student-companion-wrapper.is-dragging .alex-leg-right {
+            animation: alexLegDangle 0.28s infinite alternate-reverse ease-in-out;
+        }
+
+        @@keyframes alexWalkLeft {
+            0% {
+                transform: rotate(-16deg);
+            }
+
+            100% {
+                transform: rotate(22deg);
+            }
+        }
+
+        @@keyframes alexWalkRight {
+            0% {
+                transform: rotate(22deg);
+            }
+
+            100% {
+                transform: rotate(-16deg);
+            }
+        }
+
+        @@keyframes alexArmSwing {
+            0% {
+                transform: rotate(20deg);
+            }
+
+            100% {
+                transform: rotate(-20deg);
+            }
+        }
+
+        @@keyframes alexLegDangle {
+            0% {
+                transform: rotate(20deg);
+            }
+
+            100% {
+                transform: rotate(-25deg);
+            }
+        }
+
+        /* ================= SIDEBAR & NAVIGATION ================= */
+        .sidebar {
+            height: 100vh;
+            width: var(--sidebar-width);
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(16px);
+            color: #334155;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1040;
+            border-right: 1px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow-x: hidden;
+            overflow-y: auto;
+            box-shadow: 4px 0 24px rgba(15, 23, 42, 0.03);
+        }
+
+            .sidebar .brand {
+                height: 72px;
+                padding: 0 22px;
+                font-size: 1.22rem;
+                font-weight: 800;
+                color: var(--primary-brand);
+                border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+                background: linear-gradient(135deg, rgba(240, 249, 255, 0.9) 0%, rgba(224, 242, 254, 0.6) 100%);
+                text-decoration: none;
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                white-space: nowrap;
+                flex-shrink: 0;
+            }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #0284c7 0%, #3b82f6 50%, #6366f1 100%);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            flex-shrink: 0;
+            box-shadow: 0 6px 16px rgba(2, 132, 199, 0.3);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .sidebar .brand:hover .brand-icon {
+            transform: scale(1.08) rotate(5deg);
+        }
+
+        .sidebar .nav-section {
+            padding: 18px 22px 8px;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            color: #94a3b8;
+            font-weight: 800;
+            letter-spacing: 1px;
+            white-space: nowrap;
+        }
+
+        .sidebar .nav-link {
+            color: #475569;
+            padding: 11px 16px;
+            font-size: 0.92rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-radius: 12px;
+            margin: 3px 12px;
+            white-space: nowrap;
+            transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+            .sidebar .nav-link i {
+                font-size: 1.18rem;
+                width: 24px;
+                text-align: center;
+                flex-shrink: 0;
+                transition: transform 0.3s ease;
+            }
+
+            .sidebar .nav-link:hover {
+                color: #0284c7;
+                background: linear-gradient(90deg, #f0f9ff 0%, #e0f2fe 100%);
+                transform: translateX(4px);
+            }
+
+                .sidebar .nav-link:hover i {
+                    transform: scale(1.22);
+                    color: #0284c7;
+                }
+
+            .sidebar .nav-link.active {
+                background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+                color: #ffffff !important;
+                font-weight: 700;
+                box-shadow: 0 6px 18px rgba(2, 132, 199, 0.3);
+            }
+
+                .sidebar .nav-link.active i {
+                    color: #ffffff !important;
+                }
+
+        body.sidebar-collapsed .sidebar {
+            width: var(--sidebar-collapsed-width);
+        }
+
+            body.sidebar-collapsed .sidebar .brand-text,
+            body.sidebar-collapsed .sidebar .nav-text,
+            body.sidebar-collapsed .sidebar .nav-section {
+                opacity: 0;
+                pointer-events: none;
+                display: none;
+            }
+
+            body.sidebar-collapsed .sidebar .nav-link {
+                justify-content: center;
+                padding: 12px 0;
+                margin: 6px 12px;
+            }
+
+        body.sidebar-collapsed .main-wrapper.with-sidebar {
+            margin-left: var(--sidebar-collapsed-width);
+        }
+
+        /* ================= MAIN WRAPPER & HEADER ================= */
+        .main-wrapper {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-color: transparent;
+            position: relative;
+            z-index: 2;
+            transition: margin-left 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+            .main-wrapper.with-sidebar {
+                margin-left: var(--sidebar-width);
+            }
+
+        .global-header {
+            height: 72px;
+            background: var(--glass-header);
+            backdrop-filter: blur(16px);
+            padding: 0 28px;
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1020;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.02);
+        }
+
+        .sidebar-toggle-btn {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            background: #ffffff;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+            .sidebar-toggle-btn:hover {
+                background: #e0f2fe;
+                color: #0284c7;
+                border-color: #bae6fd;
+                transform: scale(1.08) rotate(5deg);
+            }
+
+        .academic-badge {
+            background: linear-gradient(135deg, rgba(2, 132, 199, 0.1) 0%, rgba(99, 102, 241, 0.1) 100%);
+            border: 1px solid rgba(2, 132, 199, 0.25);
+            color: #0369a1;
+            font-weight: 600;
+            font-size: 0.84rem;
+            padding: 7px 16px;
+            border-radius: 50px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .live-dot {
+            width: 7px;
+            height: 7px;
+            background-color: #10b981;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 8px #10b981;
+            animation: liveDotPulse 1.8s infinite;
+        }
+
+        @@keyframes liveDotPulse {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.4;
+                transform: scale(1.3);
+            }
+        }
+
+        .lang-select-box {
+            background: #ffffff;
+            border: 1px solid var(--glass-border);
+            font-weight: 600;
+            font-size: 0.85rem;
+            padding: 6px 14px;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+        }
+
+        .user-profile-pill {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 5px 14px 5px 6px;
+            border-radius: 50px;
+            border: 1px solid var(--glass-border);
+            background: #ffffff;
+            text-decoration: none;
+            color: #1e293b;
+            transition: all 0.28s ease;
+        }
+
+            .user-profile-pill:hover {
+                background: #f8fafc;
+                border-color: #93c5fd;
+                transform: translateY(-2px);
+            }
+
+        .avatar-circle {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+            color: #fff;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-portal-login {
+            background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+            color: #fff;
+            font-weight: 700;
+            padding: 8px 24px;
+            border-radius: 50px;
+            border: none;
+            box-shadow: 0 4px 15px rgba(2, 132, 199, 0.3);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+            .btn-portal-login:hover {
+                color: #ffffff;
+                transform: translateY(-2px) scale(1.03);
+                box-shadow: 0 8px 24px rgba(2, 132, 199, 0.45);
+            }
+
+        .content-area {
+            padding: @(currentController == "Home" && !isLoggedIn ? "0px" : "28px");
+            flex: 1;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* ================= FOOTER ================= */
+        .global-footer {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid var(--glass-border);
+            padding: 40px 32px 24px;
+            color: #64748b;
+            font-size: 0.88rem;
+            margin-top: auto;
+            position: relative;
+            z-index: 2;
+        }
+
+        .footer-title {
+            color: #0f172a;
+            font-weight: 700;
+            font-size: 0.9rem;
+            margin-bottom: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            position: relative;
+            display: inline-block;
+        }
+
+            .footer-title::after {
+                content: '';
+                position: absolute;
+                bottom: -4px;
+                left: 0;
+                width: 24px;
+                height: 2px;
+                background: var(--primary-brand);
+            }
+
+        .footer-links {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+            .footer-links li {
+                margin-bottom: 8px;
+                transition: transform 0.2s ease;
+            }
+
+            .footer-links a {
+                color: #64748b;
+                text-decoration: none;
+            }
+
+            .footer-links li:hover {
+                transform: translateX(4px);
+            }
+
+                .footer-links li:hover a {
+                    color: var(--primary-brand);
+                }
+
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            backdrop-filter: blur(4px);
+            z-index: 1035;
+        }
+
+        @@media (max-width: 991.98px) {
+            .sidebar {
+                transform: translateX(-100%);
+                width: 275px !important;
+            }
+
+            body.mobile-sidebar-open .sidebar {
+                transform: translateX(0);
+            }
+
+            body.mobile-sidebar-open .sidebar-backdrop {
+                display: block;
+            }
+
+            .main-wrapper.with-sidebar,
+            body.sidebar-collapsed .main-wrapper.with-sidebar {
+                margin-left: 0 !important;
+            }
+
+            .mascot-scroll-rail {
+                display: none;
+            }
+
+            .companion-character-card {
+                width: 30px;
+                height: 38px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="mouse-ambient-glow"></div>
+    <div class="cursor-dot" id="cursorDot"></div>
+    <div class="cursor-ring" id="cursorRing"></div>
+
+    <div class="mascot-scroll-rail" id="mascotRail"></div>
+
+    <!-- STUDENT COMPANION ALEX -->
+    <div class="student-companion-wrapper" id="studentCompanion" title="Click & Drag me! Drag up/down to scroll the page!">
+        <div class="companion-speech-bubble" id="companionBubble">
+            👋 Drag me!
+        </div>
+        <div class="companion-character-card" id="alexCharacter">
+            <svg viewBox="0 0 100 120" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+                <g class="alex-leg-left" style="transform-origin: 38px 90px;">
+                    <rect x="34" y="90" width="8" height="24" rx="4" fill="#0f172a" />
+                    <rect x="30" y="110" width="14" height="6" rx="3" fill="#0284c7" />
+                </g>
+                <g class="alex-leg-right" style="transform-origin: 58px 90px;">
+                    <rect x="54" y="90" width="8" height="24" rx="4" fill="#0f172a" />
+                    <rect x="52" y="110" width="14" height="6" rx="3" fill="#0284c7" />
+                </g>
+                <rect x="28" y="52" width="40" height="42" rx="12" fill="#0284c7" />
+                <path d="M40 52 L48 70 L56 52" fill="#ffffff" />
+                <circle cx="48" cy="74" r="3" fill="#f59e0b" />
+                <g class="alex-arm-left" style="transform-origin: 28px 56px;">
+                    <rect x="20" y="54" width="9" height="28" rx="4" fill="#0369a1" />
+                    <circle cx="24" cy="82" r="5" fill="#fcd34d" />
+                </g>
+                <g class="alex-arm-right" style="transform-origin: 68px 56px;">
+                    <rect x="67" y="54" width="9" height="26" rx="4" fill="#0369a1" />
+                    <rect x="63" y="70" width="15" height="18" rx="3" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" />
+                    <line x1="66" y1="75" x2="74" y2="75" stroke="#94a3b8" stroke-width="1.5" />
+                    <line x1="66" y1="80" x2="72" y2="80" stroke="#94a3b8" stroke-width="1.5" />
+                </g>
+                <circle cx="48" cy="35" r="22" fill="#fcd34d" />
+                <circle cx="41" cy="34" r="5" fill="#ffffff" />
+                <circle cx="41" cy="34" r="2.5" fill="#0f172a" class="character-pupil" />
+                <circle cx="55" cy="34" r="5" fill="#ffffff" />
+                <circle cx="55" cy="34" r="2.5" fill="#0f172a" class="character-pupil" />
+                <path d="M43 44 Q48 50 53 44" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round" />
+                <path d="M26 30 Q48 14 70 30 Q66 18 48 16 Q30 18 26 30 Z" fill="#78350f" />
+                <polygon points="48,4 18,18 48,26 78,18" fill="#1e293b" />
+                <rect x="40" y="18" width="16" height="8" rx="2" fill="#0f172a" />
+                <line x1="70" y1="20" x2="76" y2="34" stroke="#f59e0b" stroke-width="2" />
+                <circle cx="76" cy="36" r="3" fill="#f59e0b" />
+            </svg>
+        </div>
+    </div>
+
+    @if (isLoggedIn)
+    {
+        <div class="sidebar-backdrop" onclick="toggleSidebar()"></div>
+
+        <aside class="sidebar" id="appSidebar">
+            <a class="brand" asp-controller="Home" asp-action="Index">
+                <div class="brand-icon"><i class="bi bi-mortarboard-fill"></i></div>
+                <div class="brand-text">
+                    UniCore <span class="text-dark">SIMS</span>
+                </div>
+            </a>
+
+            <nav class="nav flex-column py-3">
+                <div class="nav-section">Workspace</div>
+                <a class="nav-link @(currentController == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index" title="Home Overview">
+                    <i class="bi bi-house-door"></i> <span class="nav-text">Home Overview</span>
+                </a>
+                <a class="nav-link @(currentController == "Profile" ? "active" : "")" asp-controller="Profile" asp-action="Index" title="My Personal Profile">
+                    <i class="bi bi-person-circle"></i> <span class="nav-text">My Profile</span>
+                </a>
+
+                @if (User.IsInRole("Admin"))
+                {
+                    <div class="nav-section">Academic Administration</div>
+                    <a class="nav-link @(currentController == "AdminAnalytics" ? "active" : "")" asp-controller="AdminAnalytics" asp-action="Index" title="Analytics & Big Dataset Dashboard">
+                        <i class="bi bi-graph-up-arrow"></i> <span class="nav-text">Analytics Dashboard</span>
+                    </a>
+                    <a class="nav-link @(currentController == "Admin" && currentAction == "Dashboard" ? "active" : "")" asp-controller="Admin" asp-action="Dashboard" title="Accounts & CSV Import">
+                        <i class="bi bi-shield-lock"></i> <span class="nav-text">Accounts &amp; CSV Import</span>
+                    </a>                
+                    <a class="nav-link @(currentController == "Students" && currentAction == "Index" ? "active" : "")" asp-controller="Students" asp-action="Index" title="Student Profiles (4 Majors)">
+                        <i class="bi bi-people"></i> <span class="nav-text">Student Profiles</span>
+                    </a>
+                    <a class="nav-link @(currentController == "Students" && currentAction == "GraduationQueue" ? "active" : "")" asp-controller="Students" asp-action="GraduationQueue" title="Awaiting Graduation Ceremony">
+                        <i class="bi bi-award"></i> <span class="nav-text">Graduation Queue</span>
+                    </a>
+                    <a class="nav-link @(currentController == "Admin" && currentAction == "StaffProfiles" ? "active" : "")" asp-controller="Admin" asp-action="StaffProfiles" title="Lecturer & Staff Profiles">
+                        <i class="bi bi-person-vcard"></i> <span class="nav-text">Lecturer &amp; Staff Profiles</span>
+                    </a>
+                    <a class="nav-link @(currentController == "Courses" ? "active" : "")" asp-controller="Courses" asp-action="Index" title="Courses & Curriculum">
+                        <i class="bi bi-journal-bookmark"></i> <span class="nav-text">Courses &amp; Syllabus</span>
+                    </a>
+                    <a class="nav-link @(currentController == "Classes" ? "active" : "")" asp-controller="Classes" asp-action="Index" title="Classes & Lecturers by Major">
+                        <i class="bi bi-easel2"></i> <span class="nav-text">Classes &amp; Lecturers</span>
+                    </a>
+                    <a class="nav-link @(currentController == "Enrollments" ? "active" : "")" asp-controller="Enrollments" asp-action="Index" title="3-Course Semester Enrollment">
+                        <i class="bi bi-layers"></i> <span class="nav-text">Semester Enrollments</span>
+                    </a>
+                }
+
+                @if (User.IsInRole("Staff"))
+                {
+                    <div class="nav-section">Student Services (SSO)</div>
+                    <a class="nav-link @(currentController == "ServicePortal" && currentAction == "Index" ? "active" : "")" asp-controller="ServicePortal" asp-action="Index">
+                        <i class="bi bi-inbox"></i> <span class="nav-text">Service Requests</span>
+                    </a>
+                    <a class="nav-link @(currentController == "ServicePortal" && currentAction == "Ratings" ? "active" : "")" asp-controller="ServicePortal" asp-action="Ratings">
+                        <i class="bi bi-star"></i> <span class="nav-text">Service Ratings</span>
+                    </a>
+                    <a class="nav-link @(currentController == "Students" ? "active" : "")" asp-controller="Students" asp-action="Index">
+                        <i class="bi bi-people"></i> <span class="nav-text">Student Directory</span>
+                    </a>
+                }
+
+                @if (User.IsInRole("Lecturer"))
+                {
+                    <div class="nav-section">Lecturer Portal</div>
+                    <a class="nav-link @(currentController == "LecturerPortal" && currentAction == "Index" ? "active" : "")" asp-controller="LecturerPortal" asp-action="Index">
+                        <i class="bi bi-calendar2-check"></i> <span class="nav-text">Schedule &amp; Attendance</span>
+                    </a>
+
+                    <a class="nav-link @(currentController == "LecturerPortal" && currentAction == "Assignments" ? "active" : "")" asp-controller="LecturerPortal" asp-action="Assignments">
+                        <i class="bi bi-file-earmark-check"></i> <span class="nav-text">LMS &amp; Grading</span>
+                    </a>
+                    <a class="nav-link @(currentController == "ServicePortal" ? "active" : "")" asp-controller="ServicePortal" asp-action="Index">
+                        <i class="bi bi-calendar2-plus"></i> <span class="nav-text">Makeup Class &amp; Services</span>
+                    </a>
+                }
+
+                @if (User.IsInRole("Student"))
+                {
+                    <div class="nav-section">Student Portal</div>
+                    <a class="nav-link @(currentController == "StudentPortal" && currentAction == "Dashboard" ? "active" : "")" asp-controller="StudentPortal" asp-action="Dashboard">
+                        <i class="bi bi-calendar-week"></i> <span class="nav-text">Dashboard &amp; Schedule</span>
+                    </a>
+                    <a class="nav-link @(currentController == "StudentPortal" && currentAction == "Classroom" ? "active" : "")" asp-controller="StudentPortal" asp-action="Classroom">
+                        <i class="bi bi-box-arrow-in-right"></i> <span class="nav-text">Classroom &amp; LMS</span>
+                    </a>
+                    <a class="nav-link @(currentController == "ServicePortal" ? "active" : "")" asp-controller="ServicePortal" asp-action="Index">
+                        <i class="bi bi-headset"></i> <span class="nav-text">Online Student Services</span>
+                    </a>
+                }
+            </nav>
+        </aside>
+    }
+
+    <!-- MAIN WRAPPER -->
+    <div class="main-wrapper @(isLoggedIn ? "with-sidebar" : "")">
+
+        <!-- HEADER -->
+        <header class="global-header">
+            <div class="d-flex align-items-center gap-3">
+                @if (isLoggedIn)
+                {
+                    <button type="button" class="sidebar-toggle-btn" onclick="toggleSidebar()" title="Toggle Navigation Menu">
+                        <i class="bi bi-list"></i>
+                    </button>
+                    <div class="d-none d-sm-block">
+                        <div class="fw-bolder text-dark mb-0" style="font-size: 1.05rem;">@ViewData["Title"]</div>
+                        <div class="text-muted" style="font-size: 0.75rem;">UniCore Academic Management System</div>
+                    </div>
+                }
+                else
+                {
+                    <a asp-controller="Home" asp-action="Index" class="text-decoration-none d-flex align-items-center gap-2">
+                        <div class="brand-icon"><i class="bi bi-mortarboard-fill"></i></div>
+                        <span class="fw-bolder fs-5 text-dark">UniCore <span class="text-primary">SIMS</span></span>
+                    </a>
+                }
+            </div>
+
+            <!-- Header Right -->
+            <div class="d-flex align-items-center gap-2 gap-md-3">
+                <div class="academic-badge d-none d-xl-inline-flex">
+                    <span class="live-dot"></span>
+                    <span><i class="bi bi-calendar3 me-1"></i> Academic Year 2026 (3 Semesters)</span>
+                </div>
+
+                <form asp-controller="Home" asp-action="SetLanguage" method="post" id="langForm" class="m-0">
+                    <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+                    <select name="culture" class="lang-select-box" onchange="document.getElementById('langForm').submit();">
+                        @if (currentCulture == "en-US")
+                        {
+                            <option value="en-US" selected>🇬🇧 EN</option>
+                            <option value="vi-VN">🇻🇳 VI</option>
+                        }
+                        else
+                        {
+                            <option value="en-US">🇬🇧 EN</option>
+                            <option value="vi-VN" selected>🇻🇳 VI</option>
+                        }
+                    </select>
+                </form>
+
+                @if (isLoggedIn)
+                {
+                    <div class="dropdown">
+                        <a href="#" class="user-profile-pill dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                            <div class="avatar-circle">
+                                @(User.Identity?.Name?.Substring(0, 1).ToUpper() ?? "U")
+                            </div>
+                            <div class="d-none d-md-block text-start lh-sm">
+                                <div class="fw-bold small text-dark">@User.Identity?.Name</div>
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25" style="font-size: 0.68rem; font-weight: 700;">@userRole</span>
+                            </div>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-4 p-2 mt-2" style="min-width: 230px;">
+                            <li class="px-3 py-2 border-bottom mb-1">
+                                <div class="fw-bold text-dark small">@User.Identity?.Name</div>
+                                <div class="text-muted text-truncate" style="font-size: 0.75rem; max-width: 200px;">@userEmail</div>
+                            </li>
+                            <li>
+                                <a class="dropdown-item rounded-3 py-2 fw-semibold small" asp-controller="Profile" asp-action="Index">
+                                    <i class="bi bi-person-vcard text-primary me-2"></i> My Personal Profile
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider my-1" /></li>
+                            <li>
+                                <a class="dropdown-item rounded-3 py-2 fw-semibold small text-danger" asp-controller="Auth" asp-action="Logout">
+                                    <i class="bi bi-box-arrow-right me-2"></i> Sign Out
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                }
+                else
+                {
+                    <a asp-controller="Auth" asp-action="Login" class="btn-portal-login">
+                        <i class="bi bi-box-arrow-in-right"></i> Portal Sign In
+                    </a>
+                }
+            </div>
+        </header>
+
+        <!-- CONTENT -->
+        <main class="content-area">
+            @RenderBody()
+        </main>
+
+        <!-- FOOTER -->
+        <footer class="global-footer">
+            <div class="container-fluid">
+                <div class="row g-4 pb-4 border-bottom">
+                    <div class="col-lg-5 col-md-6">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <div class="brand-icon" style="width: 32px; height: 32px; font-size: 1rem;"><i class="bi bi-mortarboard-fill"></i></div>
+                            <span class="fw-bolder fs-6 text-dark">UniCore <span class="text-primary">SIMS</span></span>
+                        </div>
+                        <p class="small text-muted mb-0" style="line-height: 1.6;">
+                            Comprehensive Student Information Management System supporting Software Engineering, Graphic Design, Digital Marketing, and Semiconductor Engineering.
+                        </p>
+                    </div>
+                    <div class="col-lg-3 col-md-6">
+                        <div class="footer-title">4 Academic Faculties</div>
+                        <ul class="footer-links small">
+                            <li><a href="#facultiesSection">• Software Engineering</a></li>
+                            <li><a href="#facultiesSection">• Graphic &amp; UI/UX Design</a></li>
+                            <li><a href="#facultiesSection">• Digital Marketing &amp; Business</a></li>
+                            <li><a href="#facultiesSection">• Semiconductor &amp; IoT Engineering</a></li>
+                        </ul>
+                    </div>
+                    <div class="col-lg-4 col-md-12">
+                        <div class="footer-title">Academic Administration Office</div>
+                        <ul class="footer-links small">
+                            <li><i class="bi bi-envelope text-primary me-2"></i> academic.office@unicore.edu.vn</li>
+                            <li><i class="bi bi-telephone text-primary me-2"></i> Hotline: (0236) 730 8899</li>
+                            <li><i class="bi bi-shield-check text-success me-2"></i> Clean Architecture &amp; SOLID Compliant</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 small text-muted">
+                    <div>© 2026 <strong>UniCore International College</strong>. All rights reserved.</div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-light text-secondary border">v2.6 Antigravity Edition</span>
+                        <span>Responsive Experience</span>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        function toggleSidebar() {
+            if (window.innerWidth < 992) {
+                document.body.classList.toggle('mobile-sidebar-open');
+            } else {
+                document.body.classList.toggle('sidebar-collapsed');
+                localStorage.setItem('unicore_sidebar_collapsed', document.body.classList.contains('sidebar-collapsed') ? '1' : '0');
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", function () {
+            if (window.innerWidth >= 992 && localStorage.getItem('unicore_sidebar_collapsed') === '1') {
+                document.body.classList.add('sidebar-collapsed');
+            }
+
+            document.querySelectorAll('.modal').forEach(function (modalEl) {
+                document.body.appendChild(modalEl);
+            });
+        });
+
+        (function initAntigravitySystem() {
+            const dot = document.getElementById('cursorDot');
+            const ring = document.getElementById('cursorRing');
+            const root = document.documentElement;
+            const companion = document.getElementById('studentCompanion');
+            const alexCard = document.getElementById('alexCharacter');
+            const bubble = document.getElementById('companionBubble');
+            const rail = document.getElementById('mascotRail');
+
+            let mouseX = -200, mouseY = -200;
+            let ringX = -200, ringY = -200;
+
+            const minTop = 85;
+            let isDragging = false;
+            let dragOffsetX = 0;
+            let dragOffsetY = 0;
+
+            function updateMascotScrollPosition() {
+                if (isDragging || !companion) return;
+
+                const clientW = document.documentElement.clientWidth;
+                const clientH = window.innerHeight;
+                const compW = companion.offsetWidth || 40;
+                const compH = companion.offsetHeight || 60;
+
+                const maxScroll = document.documentElement.scrollHeight - clientH;
+                const scrollPercent = maxScroll > 0 ? (window.scrollY / maxScroll) : 0;
+                const bottomLimit = clientH - compH - 20;
+
+                const naturalY = minTop + scrollPercent * (bottomLimit - minTop);
+                const naturalX = clientW - compW - 8;
+
+                companion.style.transform = `translate3d(${naturalX}px, ${naturalY}px, 0)`;
+
+                if (rail) {
+                    rail.style.right = (8 + compW / 2 - 1) + 'px';
+                }
+
+                if (bubble) {
+                    if (scrollPercent < 0.15) {
+                        bubble.innerHTML = "👋 Drag me!";
+                    } else if (scrollPercent < 0.45) {
+                        bubble.innerHTML = "🎓 4 Majors";
+                    } else if (scrollPercent < 0.75) {
+                        bubble.innerHTML = "⚡ SIMS LMS";
+                    } else {
+                        bubble.innerHTML = "🚀 Sign In";
+                    }
+                }
+            }
+
+            let scrollTimer;
+            window.addEventListener('scroll', function () {
+                if (alexCard) alexCard.classList.add('is-walking');
+                clearTimeout(scrollTimer);
+                scrollTimer = setTimeout(() => {
+                    if (alexCard) alexCard.classList.remove('is-walking');
+                }, 150);
+
+                if (!isDragging) updateMascotScrollPosition();
+            }, { passive: true });
+
+            window.addEventListener('resize', () => {
+                if (!isDragging) updateMascotScrollPosition();
+            }, { passive: true });
+
+            setTimeout(updateMascotScrollPosition, 60);
+
+            companion.addEventListener('pointerdown', function (e) {
+                isDragging = true;
+                companion.classList.add('is-dragging');
+                companion.classList.remove('is-springing');
+
+                const rect = companion.getBoundingClientRect();
+                dragOffsetX = e.clientX - rect.left;
+                dragOffsetY = e.clientY - rect.top;
+
+                if (bubble) bubble.innerHTML = "Wheee! 🚀";
+                companion.setPointerCapture(e.pointerId);
+                e.preventDefault();
+            });
+
+            window.addEventListener('pointermove', function (e) {
+                mouseX = e.clientX;
+                mouseY = e.clientY;
+
+                root.style.setProperty('--mouse-x', mouseX + 'px');
+                root.style.setProperty('--mouse-y', mouseY + 'px');
+
+                if (dot) {
+                    dot.style.left = mouseX + 'px';
+                    dot.style.top = mouseY + 'px';
+                }
+
+                const pupils = document.querySelectorAll('.character-pupil');
+                pupils.forEach(pupil => {
+                    const rect = pupil.getBoundingClientRect();
+                    const eyeCenterX = rect.left + rect.width / 2;
+                    const eyeCenterY = rect.top + rect.height / 2;
+                    const dx = mouseX - eyeCenterX;
+                    const dy = mouseY - eyeCenterY;
+                    const angle = Math.atan2(dy, dx);
+                    const distance = Math.min(2.8, Math.hypot(dx, dy) / 30);
+                    pupil.style.transform = `translate(${Math.cos(angle) * distance}px, ${Math.sin(angle) * distance}px)`;
+                });
+
+                if (isDragging) {
+                    let curX = e.clientX - dragOffsetX;
+                    let curY = e.clientY - dragOffsetY;
+
+                    const clientW = document.documentElement.clientWidth;
+                    const clientH = window.innerHeight;
+                    const compW = companion.offsetWidth || 40;
+                    const compH = companion.offsetHeight || 60;
+
+                    curX = Math.max(5, Math.min(clientW - compW - 5, curX));
+                    curY = Math.max(70, Math.min(clientH - compH - 15, curY));
+
+                    companion.style.transform = `translate3d(${curX}px, ${curY}px, 0)`;
+
+                    const maxScroll = document.documentElement.scrollHeight - clientH;
+                    const bottomLimit = clientH - compH - 20;
+                    const dragRatio = Math.max(0, Math.min(1, (curY - minTop) / (bottomLimit - minTop)));
+                    window.scrollTo({
+                        top: dragRatio * maxScroll,
+                        behavior: 'instant'
+                    });
+                }
+            }, { passive: true });
+
+            function releaseAlex() {
+                if (!isDragging) return;
+                isDragging = false;
+                companion.classList.remove('is-dragging');
+                companion.classList.add('is-springing');
+
+                if (bubble) bubble.innerHTML = "Nice! 😄";
+                updateMascotScrollPosition();
+
+                setTimeout(() => {
+                    companion.classList.remove('is-springing');
+                }, 650);
+            }
+
+            window.addEventListener('pointerup', releaseAlex);
+            window.addEventListener('pointercancel', releaseAlex);
+
+            function renderRing() {
+                ringX += (mouseX - ringX) * 0.2;
+                ringY += (mouseY - ringY) * 0.2;
+                if (ring) {
+                    ring.style.left = ringX + 'px';
+                    ring.style.top = ringY + 'px';
+                }
+                requestAnimationFrame(renderRing);
+            }
+            requestAnimationFrame(renderRing);
+        })();
+    </script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

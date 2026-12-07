@@ -1,0 +1,120 @@
+﻿@model SIMS.Web.Models.AdminAnalyticsViewModel
+
+<div class="row g-3">
+    <!-- Card 1: Major Allocation Stacked Bar -->
+    <div class="col-lg-5">
+        <div class="bento-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h6 class="bento-title">Major Allocation</h6>
+                    <div class="bento-subtitle">Distribution across 4 official faculties</div>
+                </div>
+                <span class="fw-bolder text-primary small">@Model.TotalStudents.ToString("N0") SV</span>
+            </div>
+
+            <div class="segmented-track">
+                @foreach (var m in Model.MajorMetrics)
+                {
+                    int widthPct = Math.Max(m.Percent, m.StudentCount > 0 ? 8 : 0);
+                    <div class="segmented-piece"
+                         style="width:@widthPct%; background:@m.ColorHex;"
+                         title="@m.Name: @m.StudentCount students (@m.Percent%)"></div>
+                }
+            </div>
+
+            <div class="row g-3 my-auto">
+                @for (int i = 0; i < Model.MajorMetrics.Count; i++)
+                {
+                    var item = Model.MajorMetrics[i];
+                    <div class="col-6 d-flex align-items-center gap-2">
+                        <span class="step-badge @(i == 0 ? "filled" : "")"
+                              style="border-color:@item.ColorHex; @(i == 0 ? $"background:{item.ColorHex};" : "")"></span>
+                        <div class="lh-sm">
+                            <div class="fw-bold text-dark" style="font-size:0.8rem;">0@(i + 1) @item.Code</div>
+                            <div class="bento-subtitle text-truncate" style="max-width:140px;" title="@item.Name">@item.Name</div>
+                            <div class="fw-semibold text-primary" style="font-size:0.72rem;">@item.StudentCount SV (@item.Percent%)</div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-auto pt-3 small">
+                <span class="text-muted fw-semibold">Core Tech <span class="legend-bar ms-1" style="background:#1d74f5;"></span></span>
+                <span class="text-muted fw-semibold">Applied <span class="legend-bar ms-1" style="background:#fb923c;"></span></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 2: General Stats Smooth Wave Area Chart -->
+    <div class="col-lg-7">
+        <div class="bento-card">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="bento-title">General Cohort Stats</h6>
+                    <div class="bento-subtitle">Compare total vs. active student volume by intake</div>
+                </div>
+                <div class="filter-pill-bar" id="generalFilterBar">
+                    <button type="button" class="filter-pill-btn active" data-mode="all">All</button>
+                    <button type="button" class="filter-pill-btn" data-mode="active">Active</button>
+                    <button type="button" class="filter-pill-btn" data-mode="compare">Compare</button>
+                </div>
+            </div>
+
+            <div style="height: 220px;">
+                <canvas id="generalWaveChart"></canvas>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center mt-auto pt-3 small">
+                <span class="bento-subtitle">Interactive Filter: <strong class="text-primary">K1 – K6 Intakes</strong></span>
+                <div class="d-flex gap-3">
+                    <span class="text-muted fw-semibold"><span class="legend-dot" style="background:#1d74f5;"></span>Total Students</span>
+                    <span class="text-muted fw-semibold"><span class="legend-dot" style="background:#fb923c;"></span>Active Students</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 3: Intake Trend Zig-Zag Line Chart -->
+    <div class="col-lg-6">
+        <div class="bento-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div>
+                    <h6 class="bento-title">Intake Trend</h6>
+                    <div class="bento-subtitle">Sequential growth across cohorts</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <span class="badge rounded-pill fw-bold" style="background:#e8f1fe; color:#1d74f5; font-size:0.72rem;">
+                        +@Model.ActiveRatePercent.ToString("0.0")% Active
+                    </span>
+                    <span class="badge rounded-pill fw-bold" style="background:#e8f1fe; color:#1d74f5; font-size:0.72rem;">
+                        @Model.VerifiedRatePercent.ToString("0.0")% Verified
+                    </span>
+                </div>
+            </div>
+
+            <div style="height: 175px;" class="my-2">
+                <canvas id="intakeTrendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 4: Cohort Distribution Arch Pillars -->
+    <div class="col-lg-6">
+        <div class="bento-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <h6 class="bento-title">Cohort Distribution Pillars</h6>
+                    <div class="bento-subtitle">Category: <span class="text-primary fw-semibold">Intakes K1 – K6</span></div>
+                </div>
+                <div class="mini-switch">
+                    <span>Term</span>
+                    <span class="active">Year</span>
+                </div>
+            </div>
+
+            <div style="height: 175px;" class="my-2">
+                <canvas id="cohortArchChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>

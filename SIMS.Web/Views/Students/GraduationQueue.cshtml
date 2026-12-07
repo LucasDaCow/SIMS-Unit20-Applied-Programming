@@ -1,0 +1,81 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.StudentFullProfileVm>
+@{
+    ViewData["Title"] = "Graduation Queue";
+    var list = Model?.ToList() ?? new List<SIMS.Web.Controllers.StudentFullProfileVm>();
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="fw-bolder text-dark mb-0">Graduation &amp; Honors Queue (@list.Count)</h4>
+            <small class="text-muted">Review final-semester students and approve graduation status</small>
+        </div>
+        <a asp-action="Index" class="btn btn-sm btn-outline-primary fw-bold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Student Profiles
+        </a>
+    </div>
+
+    @if (TempData["StudentSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["StudentSuccess"]
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Code</th>
+                        <th>Full Name &amp; Email</th>
+                        <th>Cohort &amp; Major</th>
+                        <th class="text-center">Semester</th>
+                        <th class="text-center">Status</th>
+                        <th style="width: 340px;" class="pe-3">Ceremony Note &amp; Approval</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!list.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted small">
+                                No students in the graduation queue yet.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in list)
+                    {
+                        bool isGraduated = string.Equals(item.AcademicStatus, "Graduated", StringComparison.OrdinalIgnoreCase);
+                        <tr>
+                            <td class="ps-3"><span class="badge bg-primary font-monospace">@item.StudentCode</span></td>
+                            <td>
+                                <div class="fw-bold text-dark">@item.FullName</div>
+                                <small class="text-muted">@item.Email</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-info text-dark me-1">@item.IntakeCohort</span>
+                                <small class="fw-semibold text-secondary">@item.Major</small>
+                            </td>
+                            <td class="text-center"><span class="badge bg-light text-dark border">Sem @item.CurrentSemester / 6</span></td>
+                            <td class="text-center">
+                                <span class="badge @(isGraduated ? "bg-success" : "bg-warning text-dark")">
+                                    @(isGraduated ? "Graduated" : "Pending")
+                                </span>
+                            </td>
+                            <td class="pe-3">
+                                <form asp-action="ApproveGraduation" method="post" class="d-flex gap-1 m-0">
+                                    <input type="hidden" name="studentId" value="@item.StudentId" />
+                                    <input type="text" name="ceremonyNote" value="@item.CeremonyNote" class="form-control form-control-sm" placeholder="Seat / Honors note..." />
+                                    <button type="submit" class="btn btn-sm @(isGraduated ? "btn-outline-success" : "btn-success") fw-bold text-nowrap">
+                                        @(isGraduated ? "Update" : "Approve")
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

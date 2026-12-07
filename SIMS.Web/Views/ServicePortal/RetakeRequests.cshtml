@@ -1,0 +1,112 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.RetakeRegistrationDto>
+@{
+    ViewData["Title"] = "Course Retake Registrations";
+    var activeClasses = ViewBag.ActiveClasses as IEnumerable<dynamic> ?? new List<dynamic>();
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-danger mb-1">COURSE RETAKE ALLOCATION DESK</span>
+            <h4 class="fw-bolder text-dark mb-0">Course Retake Requests (Failed Students)</h4>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="Index" class="btn btn-outline-primary fw-bold">
+                <i class="bi bi-arrow-left me-1"></i> Back to Service Requests
+            </a>
+            <form asp-action="ClearAllRetakeRequests" method="post" class="d-inline" onsubmit="return confirm('Clear all course retake registration requests?');">
+                <button type="submit" class="btn btn-outline-danger fw-bold">
+                    <i class="bi bi-trash3-fill me-1"></i> Clear All Retake Requests
+                </button>
+            </form>
+        </div>
+    </div>
+
+    @if (TempData["ServiceSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-2"></i> @TempData["ServiceSuccess"]
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Request Number</th>
+                        <th>Student</th>
+                        <th>Failed Course &amp; Reason</th>
+                        <th>Status &amp; Class Allocation</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center py-5 text-muted">
+                                No course retake registrations in the queue.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td><span class="badge bg-light text-dark border">#RETAKE-@item.RetakeId</span></td>
+                            <td>
+                                <div class="fw-bold text-dark">@item.StudentName</div>
+                                <span class="badge bg-primary">@item.StudentCode</span>
+                            </td>
+                            <td>
+                                <div class="fw-bolder text-dark">@item.CourseName (@item.CourseCode)</div>
+                                <div class="small text-danger fw-bold mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>@item.FailReason</div>
+                                <div class="small text-muted">Previous Class: @item.OldClassName</div>
+                            </td>
+                            <td style="min-width: 320px;">
+                                @if (item.Status == "AssignedToClass")
+                                {
+                                    <span class="badge bg-success mb-1">
+                                        <i class="bi bi-check-circle-fill me-1"></i> Re-enrolled in @item.AssignedNewClassName
+                                    </span>
+                                    <div class="small text-muted">Officer Note: @item.CtsvNote</div>
+                                }
+                                else
+                                {
+                                    @if (item.Status == "WaitingForClass")
+                                    {
+                                        <span class="badge bg-warning text-dark mb-2 d-inline-block">
+                                            <i class="bi bi-hourglass-split me-1"></i> Waiting for Class Opening
+                                        </span>
+                                    }
+
+                                    <form asp-action="ProcessRetakeRegistration" method="post" class="p-2 border rounded bg-light">
+                                        <input type="hidden" name="retakeId" value="@item.RetakeId" />
+                                        <div class="mb-2">
+                                            <select name="assignNewClassId" class="form-select form-select-sm fw-bold border-primary">
+                                                <option value="">-- No class available yet (Wait for Opening) --</option>
+                                                @foreach (var cls in activeClasses)
+                                                {
+                                                    var cId = cls.GetType().GetProperty("ClassId")?.GetValue(cls);
+                                                    var crsId = cls.GetType().GetProperty("CourseId")?.GetValue(cls);
+                                                    var cName = cls.GetType().GetProperty("ClassName")?.GetValue(cls) ?? cls.GetType().GetProperty("ClassCode")?.GetValue(cls);
+                                                    if ((int?)crsId == item.CourseId && (int?)cId != item.OldClassId)
+                                                    {
+                                                        <option value="@cId">Enroll into @cName</option>
+                                                    }
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" name="ctsvNote" class="form-control" placeholder="Note to student..." value="@item.CtsvNote" />
+                                            <button type="submit" class="btn btn-primary fw-bold">Update</button>
+                                        </div>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

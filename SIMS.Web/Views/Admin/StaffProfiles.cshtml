@@ -1,0 +1,193 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.StaffProfileDto>
+@using SIMS.Web.Controllers
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Lecturer & Staff Profiles";
+    var majors = AcademicMetaStore.FourMajors;
+    var list = Model?.ToList() ?? new List<StaffProfileDto>();
+    var staffJson = JsonSerializer.Serialize(list.ToDictionary(s => s.Email.ToLower(), s => s));
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="fw-bolder text-dark mb-0">Lecturer &amp; Staff Profiles (@list.Count)</h4>
+            <small class="text-muted">Manage faculty members and student services officers</small>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="openAddStaffModal()">
+            <i class="bi bi-person-plus-fill me-1"></i> Add Lecturer / Staff
+        </button>
+    </div>
+
+    @if (TempData["StaffSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["StaffSuccess"]
+        </div>
+    }
+    @if (TempData["StaffError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> @TempData["StaffError"]
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Code</th>
+                        <th>Role</th>
+                        <th>Full Name &amp; Email</th>
+                        <th>Major / Department</th>
+                        <th>Degree &amp; Office</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end pe-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in list)
+                    {
+                        <tr class="@(item.IsSuspended ? "table-danger" : "")">
+                            <td class="ps-3"><span class="badge bg-dark font-monospace">@item.StaffCode</span></td>
+                            <td>
+                                <span class="badge @(item.Role == "Lecturer" ? "bg-info text-dark" : "bg-secondary")">@item.Role</span>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">@item.FullName</div>
+                                <small class="text-muted"><code>@item.Email</code> • @item.Phone</small>
+                            </td>
+                            <td class="fw-semibold text-secondary">@item.MajorOrDept</td>
+                            <td>
+                                <div class="small fw-semibold text-dark">@item.AcademicDegree</div>
+                                <small class="text-muted">@item.OfficeRoom</small>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge @(item.IsSuspended ? "bg-danger" : "bg-success")">
+                                    @(item.IsSuspended ? "Suspended" : "Active")
+                                </span>
+                            </td>
+                            <td class="text-end pe-3">
+                                <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEditStaffByEmail('@item.Email.ToLower()')" title="Edit Profile">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                @if (item.Role != "Admin")
+                                {
+                                    <form asp-controller="Admin" asp-action="ToggleSuspendAccount" method="post" class="d-inline">
+                                        <input type="hidden" name="email" value="@item.Email" />
+                                        <input type="hidden" name="returnAction" value="StaffProfiles" />
+                                        <button type="submit" class="btn btn-sm @(item.IsSuspended ? "btn-success" : "btn-outline-danger")" title="@(item.IsSuspended ? "Activate" : "Suspend")">
+                                            <i class="bi @(item.IsSuspended ? "bi-check-lg" : "bi-slash-circle")"></i>
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- CLEAN STAFF MODAL FORM -->
+<div class="modal fade" id="staffModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form asp-action="SaveStaffProfile" method="post">
+                <div class="modal-header bg-light py-3">
+                    <h6 class="modal-title fw-bold text-dark" id="staffModalTitle">Staff Profile</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="bio" value="Faculty member." />
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Role</label>
+                            <select name="role" id="stRole" class="form-select fw-bold">
+                                <option value="Lecturer">Lecturer</option>
+                                <option value="Staff">Student Services</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Staff Code</label>
+                            <input type="text" name="staffCode" id="stCode" class="form-control text-uppercase fw-bold" placeholder="LECTURER-101" />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Full Name</label>
+                            <input type="text" name="fullName" id="stName" class="form-control" required />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Email Address</label>
+                            <input type="email" name="email" id="stEmail" class="form-control" required />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Major / Department</label>
+                            <select name="majorOrDept" id="stMajor" class="form-select fw-bold">
+                                @foreach (var m in majors)
+                                {
+                                    <option value="@m">@m</option>
+                                }
+                                <option value="Student Services Department">Student Services Department</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Academic Degree</label>
+                            <input type="text" name="academicDegree" id="stDegree" class="form-control" value="Master of Science" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small mb-1">Office Room</label>
+                            <input type="text" name="officeRoom" id="stOffice" class="form-control" value="Room B201" />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small mb-1">Phone Number</label>
+                            <input type="text" name="phone" id="stPhone" class="form-control" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const staffMap = @Html.Raw(staffJson);
+
+        function openAddStaffModal() {
+            document.getElementById('stRole').value = 'Lecturer';
+            document.getElementById('stCode').value = '';
+            document.getElementById('stName').value = '';
+            document.getElementById('stEmail').value = '';
+            document.getElementById('stEmail').readOnly = false;
+            document.getElementById('stMajor').value = 'Software Engineering';
+            document.getElementById('stDegree').value = 'Master of Science';
+            document.getElementById('stOffice').value = 'Room B201';
+            document.getElementById('stPhone').value = '';
+            document.getElementById('staffModalTitle').innerText = 'Add Lecturer / Staff';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('staffModal')).show();
+        }
+
+        function openEditStaffByEmail(emailKey) {
+            const s = staffMap[emailKey];
+            if (!s) return;
+
+            document.getElementById('stRole').value = s.Role;
+            document.getElementById('stCode').value = s.StaffCode;
+            document.getElementById('stName').value = s.FullName;
+            document.getElementById('stEmail').value = s.Email;
+            document.getElementById('stEmail').readOnly = true;
+            document.getElementById('stMajor').value = s.MajorOrDept;
+            document.getElementById('stDegree').value = s.AcademicDegree;
+            document.getElementById('stOffice').value = s.OfficeRoom;
+            document.getElementById('stPhone').value = s.Phone;
+            document.getElementById('staffModalTitle').innerText = 'Edit Profile: ' + s.FullName;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('staffModal')).show();
+        }
+    </script>
+}

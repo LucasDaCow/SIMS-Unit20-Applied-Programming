@@ -1,0 +1,214 @@
+﻿@model SIMS.Infrastructure.Data.Student
+@{
+    ViewData["Title"] = "Grades & Tuition";
+}
+
+<style>
+    .status-badge {
+        padding: 5px 12px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 0.78rem;
+    }
+
+    .status-passed {
+        background: #dcfce7;
+        color: #15803d;
+    }
+
+    .status-failed {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .status-studying {
+        background: #e0f2fe;
+        color: #0369a1;
+    }
+
+    .invoice-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        transition: 0.2s;
+    }
+
+        .invoice-card:hover {
+            border-color: #0284c7;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
+        }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h4 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-award text-primary me-2"></i>Academic Records & Tuition
+            </h4>
+            <p class="text-muted small mb-0">Track finalized grades, attendance limits, course retakes, and semester fees.</p>
+        </div>
+    </div>
+
+    <!-- Tabs: Grades and Tuition -->
+    <ul class="nav nav-tabs mb-4" id="recordTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active fw-bold" data-bs-toggle="tab" data-bs-target="#grades-tab" type="button">
+                <i class="bi bi-bar-chart-line me-1"></i> Official Grades & Retakes
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#tuition-tab" type="button">
+                <i class="bi bi-wallet2 me-1"></i> Tuition & Payment History
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- TAB 1: GRADES AND RETAKE ENROLLMENT -->
+        <div class="tab-pane fade show active" id="grades-tab">
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 bg-white border shadow-sm">
+                        <div class="text-muted small fw-bold text-uppercase">Cumulative GPA</div>
+                        <h3 class="text-primary fw-bold mb-0 mt-1">8.5 <small class="fs-6 text-muted">/ 10</small></h3>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 bg-white border shadow-sm">
+                        <div class="text-muted small fw-bold text-uppercase">Attendance Rule</div>
+                        <h6 class="text-dark fw-bold mb-0 mt-2">Max 20% Absence Allowed</h6>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border shadow-sm rounded-3 overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Semester</th>
+                                <th>Course Code</th>
+                                <th>Course Name</th>
+                                <th class="text-center">Absence %</th>
+                                <th class="text-center">Midterm</th>
+                                <th class="text-center">Final</th>
+                                <th class="text-center">Total</th>
+                                <th class="text-center">Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Current courses -->
+                            <tr>
+                                <td>Fall 2026</td>
+                                <td><span class="fw-bold text-primary">PRO1192</span></td>
+                                <td class="fw-bold">C# Programming</td>
+                                <td class="text-center">5%</td>
+                                <td class="text-center">-</td>
+                                <td class="text-center">-</td>
+                                <td class="text-center fw-bold">-</td>
+                                <td class="text-center"><span class="status-badge status-studying">Studying</span></td>
+                                <td class="text-end"><span class="text-muted small">Not locked</span></td>
+                            </tr>
+
+                            <!-- Passed courses -->
+                            <tr>
+                                <td>Spring 2026</td>
+                                <td><span class="fw-bold text-primary">WEB101</span></td>
+                                <td class="fw-bold">Web Design</td>
+                                <td class="text-center">0%</td>
+                                <td class="text-center">8.0</td>
+                                <td class="text-center">9.5</td>
+                                <td class="text-center fw-bold text-success">8.8</td>
+                                <td class="text-center"><span class="status-badge status-passed">Passed</span></td>
+                                <td class="text-end"></td>
+                            </tr>
+
+                            <!-- Courses failed due to absences over 20% -->
+                            <tr>
+                                <td>Spring 2026</td>
+                                <td><span class="fw-bold text-primary">COM108</span></td>
+                                <td class="fw-bold">Introduction to IT</td>
+                                <td class="text-center text-danger fw-bold">25%</td>
+                                <td class="text-center">0.0</td>
+                                <td class="text-center">0.0</td>
+                                <td class="text-center fw-bold text-danger">0.0</td>
+                                <td class="text-center"><span class="status-badge status-failed">Failed (Absence &gt; 20%)</span></td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-danger fw-bold">Register Retake</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: TUITION AND PAYMENT HISTORY -->
+        <div class="tab-pane fade" id="tuition-tab">
+            <div class="row g-4">
+                <!-- Left column: Pending invoices -->
+                <div class="col-md-7">
+                    <h6 class="fw-bold text-uppercase text-secondary mb-3">Pending Invoices</h6>
+
+                    <div class="invoice-card p-4 mb-3 shadow-sm">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div>
+                                <span class="badge bg-warning text-dark mb-1">Unpaid</span>
+                                <h5 class="fw-bold text-dark mb-1">Fall 2026 Semester Tuition</h5>
+                                <p class="small text-muted mb-0">Due Date: Oct 30, 2026</p>
+                            </div>
+                            <h4 class="fw-bold text-primary mb-0">12,500,000 VND</h4>
+                        </div>
+                        <button class="btn btn-primary fw-bold w-100">
+                            <i class="bi bi-credit-card me-2"></i>Pay Online Now
+                        </button>
+                    </div>
+
+                    <div class="invoice-card p-4 shadow-sm">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div>
+                                <span class="badge bg-danger mb-1">Retake Fee</span>
+                                <h5 class="fw-bold text-dark mb-1">Retake Course: Intro to IT (COM108)</h5>
+                                <p class="small text-muted mb-0">Due Date: Nov 05, 2026</p>
+                            </div>
+                            <h4 class="fw-bold text-danger mb-0">1,500,000 VND</h4>
+                        </div>
+                        <button class="btn btn-outline-primary fw-bold w-100">
+                            <i class="bi bi-credit-card me-2"></i>Pay Retake Fee
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right column: Payment history -->
+                <div class="col-md-5">
+                    <h6 class="fw-bold text-uppercase text-secondary mb-3">Payment History</h6>
+                    <div class="card border shadow-sm rounded-3">
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item p-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Spring 2026 Semester Tuition</h6>
+                                    <small class="text-muted">May 10, 2026 • Bank Transfer</small>
+                                </div>
+                                <div class="text-end">
+                                    <div class="fw-bold text-success">12,500,000 VND</div>
+                                    <span class="badge bg-success bg-opacity-10 text-success">Paid</span>
+                                </div>
+                            </li>
+                            <li class="list-group-item p-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Admission & Enrollment Fee</h6>
+                                    <small class="text-muted">Jan 15, 2026 • Online Gateway</small>
+                                </div>
+                                <div class="text-end">
+                                    <div class="fw-bold text-success">5,000,000 VND</div>
+                                    <span class="badge bg-success bg-opacity-10 text-success">Paid</span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

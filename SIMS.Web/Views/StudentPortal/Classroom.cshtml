@@ -1,0 +1,329 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.StudentClassroomDto>
+@{
+    ViewData["Title"] = "Online Classroom & Course Files";
+}
+
+<style>
+    .course-outer-accordion .accordion-item {
+        border: 1px solid #cbd5e1;
+        border-radius: 14px !important;
+        overflow: hidden;
+        margin-bottom: 14px;
+        background: #ffffff;
+    }
+
+    .course-outer-accordion .accordion-button {
+        padding: 16px 20px;
+        background: #ffffff;
+    }
+
+        .course-outer-accordion .accordion-button:not(.collapsed) {
+            background: #f8fafc;
+            color: #0f172a;
+            box-shadow: none;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+    .module-inner-accordion .accordion-item {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px !important;
+        overflow: hidden;
+        margin-bottom: 10px;
+    }
+
+    .module-inner-accordion .accordion-button {
+        padding: 13px 18px;
+        font-weight: 700;
+        background: #f8fafc;
+    }
+
+        .module-inner-accordion .accordion-button:not(.collapsed) {
+            background: #e0f2fe;
+            color: #0284c7;
+            box-shadow: none;
+        }
+
+    .stage-box {
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        padding: 16px;
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="fw-bolder text-dark mb-0">My Enrolled Courses &amp; Materials</h4>
+            <small class="text-muted">Click on any course to access Lecture Materials, Assignment Specifications, and Submissions.</small>
+        </div>
+        <a asp-action="Dashboard" class="btn btn-sm btn-outline-primary fw-bold">
+            <i class="bi bi-calendar3 me-1"></i> Study Schedule
+        </a>
+    </div>
+
+    @if (TempData["StudentSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["StudentSuccess"]
+        </div>
+    }
+    @if (TempData["StudentError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> @TempData["StudentError"]
+        </div>
+    }
+
+    @if (!Model.Any())
+    {
+        <div class="alert alert-info border-0 shadow-sm rounded-4 p-4 text-center">
+            No courses assigned to your Fixed Class yet.
+        </div>
+    }
+
+    <div class="accordion course-outer-accordion" id="enrolledCoursesAccordion">
+        @foreach (var classroom in Model)
+        {
+            var record = classroom.AcademicRecord;
+            bool isFailedAttendance = record != null && record.IsFailedAttendance;
+            bool isFailedScore = record != null && record.IsFailedScore;
+            bool isFailed = isFailedAttendance || isFailedScore;
+            bool isPassed = record != null && record.IsPassed;
+
+            string courseCollapseId = $"courseWorkspace_{classroom.ClassId}";
+            string innerAccordionId = $"innerModules_{classroom.ClassId}";
+            string lectureModuleId = $"moduleLecture_{classroom.ClassId}";
+            string specModuleId = $"moduleSpec_{classroom.ClassId}";
+            string submitModuleId = $"moduleSubmit_{classroom.ClassId}";
+
+            <div class="accordion-item shadow-sm">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#@courseCollapseId" aria-expanded="false">
+                        <div class="d-flex justify-content-between align-items-center w-100 me-3 flex-wrap gap-2">
+                            <div>
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <span class="badge bg-primary fs-6">@classroom.CourseCode</span>
+                                    <span class="fw-bolder fs-5 text-dark">@classroom.CourseName</span>
+                                    <span class="badge bg-dark">@classroom.ClassName</span>
+                                </div>
+                                <div class="small text-muted">
+                                    <strong>@classroom.RoomNumber</strong> • <strong>@classroom.TimeSlot</strong> (@classroom.DayPattern) • Lecturer: <code>@classroom.LecturerEmail</code>
+                                </div>
+                            </div>
+
+                            <div>
+                                @if (isFailed)
+                                {
+                                    <span class="badge bg-danger px-3 py-2">Course Failed</span>
+                                }
+                                else if (isPassed)
+                                {
+                                    <span class="badge bg-success px-3 py-2">Passed (@record!.TotalScore / 100)</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-primary px-3 py-2">Open Course Files</span>
+                                }
+                            </div>
+                        </div>
+                    </button>
+                </h2>
+
+                <div id="@courseCollapseId" class="accordion-collapse collapse" data-bs-parent="#enrolledCoursesAccordion">
+                    <div class="accordion-body p-3 bg-white">
+                        <div class="accordion module-inner-accordion" id="@innerAccordionId">
+                            <!-- MODULE 1: LECTURE MATERIALS -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#@lectureModuleId" aria-expanded="false">
+                                        <div class="d-flex justify-content-between align-items-center w-100 me-3">
+                                            <span><i class="bi bi-file-earmark-slides-fill text-success me-2"></i>1. Lecture Materials</span>
+                                            <span class="badge bg-success rounded-pill">@classroom.LectureFiles.Count File(s)</span>
+                                        </div>
+                                    </button>
+                                </h2>
+                                <div id="@lectureModuleId" class="accordion-collapse collapse" data-bs-parent="#@innerAccordionId">
+                                    <div class="accordion-body bg-white p-3">
+                                        @if (!classroom.LectureFiles.Any())
+                                        {
+                                            <div class="text-muted small">No lecture files uploaded yet.</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="row g-2">
+                                                @foreach (var file in classroom.LectureFiles)
+                                                {
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 px-3 rounded-3 border bg-light d-flex justify-content-between align-items-center gap-2">
+                                                            <div class="text-truncate fw-bold text-dark" title="@file.FileName">@file.FileName</div>
+                                                            <a href="@file.FileUrl" download class="btn btn-sm btn-success fw-bold text-nowrap">Download</a>
+                                                        </div>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- MODULE 2: ASSIGNMENT SPECIFICATIONS -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#@specModuleId" aria-expanded="false">
+                                        <div class="d-flex justify-content-between align-items-center w-100 me-3">
+                                            <span><i class="bi bi-file-earmark-richtext-fill text-primary me-2"></i>2. Assignment Specifications</span>
+                                            <span class="badge bg-primary rounded-pill">@classroom.AssignmentFiles.Count File(s)</span>
+                                        </div>
+                                    </button>
+                                </h2>
+                                <div id="@specModuleId" class="accordion-collapse collapse" data-bs-parent="#@innerAccordionId">
+                                    <div class="accordion-body bg-white p-3">
+                                        @if (!classroom.AssignmentFiles.Any())
+                                        {
+                                            <div class="text-muted small">No assignment specification files uploaded yet.</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="row g-2">
+                                                @foreach (var file in classroom.AssignmentFiles)
+                                                {
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 px-3 rounded-3 border bg-light d-flex justify-content-between align-items-center gap-2">
+                                                            <div class="text-truncate fw-bold text-dark" title="@file.FileName">@file.FileName</div>
+                                                            <a href="@file.FileUrl" download class="btn btn-sm btn-primary fw-bold text-nowrap">Download</a>
+                                                        </div>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- MODULE 3: SUBMISSIONS & GRADES -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#@submitModuleId" aria-expanded="false">
+                                        <div class="d-flex justify-content-between align-items-center w-100 me-3">
+                                            <span><i class="bi bi-cloud-arrow-up-fill text-primary me-2"></i>3. Assessment Submissions &amp; Grades</span>
+                                            <span class="badge bg-dark rounded-pill">
+                                                @(record?.TotalScore != null ? $"Total: {record.TotalScore:0.#} / 100" : "Submit & View Grades")
+                                            </span>
+                                        </div>
+                                    </button>
+                                </h2>
+                                <div id="@submitModuleId" class="accordion-collapse collapse" data-bs-parent="#@innerAccordionId">
+                                    <div class="accordion-body bg-white p-3">
+                                        <div class="row g-3">
+                                            <div class="col-lg-4">
+                                                <div class="stage-box h-100">
+                                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                                        <span class="badge bg-info text-dark fw-bold">MIDTERM (40%)</span>
+                                                        <small class="fw-bold text-danger">Due: @classroom.MidtermDeadline</small>
+                                                    </div>
+                                                    @if (!isFailed)
+                                                    {
+                                                        <form asp-action="SubmitAssessmentWork" method="post" enctype="multipart/form-data" class="mb-2">
+                                                            <input type="hidden" name="classId" value="@classroom.ClassId" />
+                                                            <input type="hidden" name="assessmentStage" value="Midterm" />
+                                                            <div class="input-group input-group-sm">
+                                                                <input type="file" name="submissionFile" class="form-control bg-white" required />
+                                                                <button type="submit" class="btn btn-info text-dark fw-bold">Submit</button>
+                                                            </div>
+                                                        </form>
+                                                    }
+                                                    @if (record != null && !string.IsNullOrEmpty(record.MidtermSubmittedFileUrl))
+                                                    {
+                                                        <div class="small text-success fw-bold mb-1">
+                                                            Submitted: <a href="@record.MidtermSubmittedFileUrl" download>@record.MidtermSubmittedFileName</a>
+                                                        </div>
+                                                    }
+                                                    <div class="d-flex justify-content-between align-items-center pt-2 border-top small">
+                                                        <span class="fw-bold">Midterm Score:</span>
+                                                        <span class="badge bg-primary">@(record?.MidtermScore != null ? $"{record.MidtermScore:0.#} / 100" : "Not Graded")</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-lg-4">
+                                                <div class="stage-box h-100">
+                                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                                        <span class="badge bg-primary fw-bold">FINAL (60%)</span>
+                                                        <small class="fw-bold text-danger">Due: @classroom.FinalDeadline</small>
+                                                    </div>
+                                                    @if (!isFailed)
+                                                    {
+                                                        <form asp-action="SubmitAssessmentWork" method="post" enctype="multipart/form-data" class="mb-2">
+                                                            <input type="hidden" name="classId" value="@classroom.ClassId" />
+                                                            <input type="hidden" name="assessmentStage" value="Final" />
+                                                            <div class="input-group input-group-sm">
+                                                                <input type="file" name="submissionFile" class="form-control bg-white" required />
+                                                                <button type="submit" class="btn btn-primary fw-bold">Submit</button>
+                                                            </div>
+                                                        </form>
+                                                    }
+                                                    @if (record != null && !string.IsNullOrEmpty(record.FinalSubmittedFileUrl))
+                                                    {
+                                                        <div class="small text-success fw-bold mb-1">
+                                                            Submitted: <a href="@record.FinalSubmittedFileUrl" download>@record.FinalSubmittedFileName</a>
+                                                        </div>
+                                                    }
+                                                    <div class="d-flex justify-content-between align-items-center pt-2 border-top small">
+                                                        <span class="fw-bold">Final Score:</span>
+                                                        <span class="badge bg-primary">@(record?.FinalScore != null ? $"{record.FinalScore:0.#} / 100" : "Not Graded")</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-lg-4">
+                                                <div class="stage-box h-100 d-flex flex-column justify-content-between">
+                                                    <div>
+                                                        <div class="d-flex justify-content-between small mb-2">
+                                                            <span class="text-muted">Absence (/30):</span>
+                                                            <span class="fw-bold @(isFailedAttendance ? "text-danger" : "text-dark")">
+                                                                @(record?.AbsentSessions ?? 0) / 30 (@(record?.AbsencePercentage ?? 0)%)
+                                                            </span>
+                                                        </div>
+                                                        <div class="p-2 rounded-3 bg-white border text-center">
+                                                            <div class="small text-muted fw-bold">Total Course Score</div>
+                                                            <div class="fs-5 fw-bolder @(isFailed ? "text-danger" : "text-success")">
+                                                                @(record?.TotalScore != null ? $"{record.TotalScore:0.#} / 100" : "Pending")
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    @if (isFailed)
+                                                    {
+                                                        <div class="mt-2">
+                                                            @if (classroom.HasRegisteredRetake)
+                                                            {
+                                                                <span class="badge bg-secondary w-100 py-2">Retake Requested</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <form asp-action="RegisterRetake" method="post">
+                                                                    <input type="hidden" name="classId" value="@classroom.ClassId" />
+                                                                    <input type="hidden" name="courseId" value="@classroom.CourseId" />
+                                                                    <input type="hidden" name="courseCode" value="@classroom.CourseCode" />
+                                                                    <input type="hidden" name="courseName" value="@classroom.CourseName" />
+                                                                    <input type="hidden" name="className" value="@classroom.ClassName" />
+                                                                    <input type="hidden" name="failReason" value="@(isFailedAttendance ? "Absence > 20%" : "Score < 65/100")" />
+                                                                    <button type="submit" class="btn btn-sm btn-danger fw-bold w-100">Register Retake</button>
+                                                                </form>
+                                                            }
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>

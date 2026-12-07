@@ -1,0 +1,431 @@
+﻿@using SIMS.Web.Controllers
+@{
+    ViewData["Title"] = "Accounts & CSV Import";
+    var allAccounts = ViewBag.AllAccounts as List<PortalAccount> ?? new List<PortalAccount>();
+    var facultyAndStaffAccounts = allAccounts.Where(a => a.Role == "Admin" || a.Role == "Lecturer" || a.Role == "Staff").ToList();
+    var studentAccounts = allAccounts.Where(a => a.Role == "Student").ToList();
+    var studentMetaDict = ViewBag.StudentMetaDict as Dictionary<int, StudentExtendedMeta> ?? new Dictionary<int, StudentExtendedMeta>();
+
+    var realTimeSemester = AcademicMetaStore.GetRealTimeSemester(DateTime.Now);
+    string activeDuration = ViewBag.ActiveTermDuration ?? AcademicMetaStore.TermDurations[1];
+    string nextNewCohort = ViewBag.NextNewCohort ?? "K1";
+    string currentSupplementaryCohort = ViewBag.CurrentSupplementaryCohort ?? "K1";
+    string senderEmail = ViewBag.SenderEmailAddress ?? "";
+    bool hasSenderPassword = ViewBag.HasSenderPassword ?? false;
+}
+
+<style>
+    .horizontal-toc {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 8px;
+    }
+
+        .horizontal-toc .nav-link {
+            color: #475569;
+            font-weight: 700;
+            font-size: 0.9rem;
+            border-radius: 10px;
+            padding: 10px 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.15s ease;
+        }
+
+            .horizontal-toc .nav-link:hover {
+                background: #f1f5f9;
+                color: #0f172a;
+            }
+
+            .horizontal-toc .nav-link.active {
+                background: #0284c7;
+                color: #ffffff;
+                box-shadow: 0 4px 10px rgba(2, 132, 199, 0.2);
+            }
+
+                .horizontal-toc .nav-link.active .badge {
+                    background: #ffffff !important;
+                    color: #0284c7 !important;
+                }
+
+    .compact-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+    }
+
+    .pwd-chip {
+        background: #fef3c7;
+        color: #b45309;
+        font-family: monospace;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 0.85rem;
+    }
+</style>
+
+<div class="container-fluid">
+    <!-- TOP HEADER -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="fw-bolder text-dark mb-0">Accounts &amp; Admission</h4>
+            <small class="text-muted">Term: <strong>@realTimeSemester.SemesterName</strong> • Next Batch: <strong>@nextNewCohort (@AcademicMetaStore.GetCohortCodePrefix(nextNewCohort)00001...)</strong> • 30 Students / Fixed Class</small>
+        </div>
+        <div class="d-flex gap-2">
+            <span class="badge bg-primary px-3 py-2">Students: @studentAccounts.Count</span>
+            <span class="badge bg-info text-dark px-3 py-2">Staff: @facultyAndStaffAccounts.Count</span>
+            <span class="badge bg-success px-3 py-2">Courses: @ViewBag.TotalCourses</span>
+            <span class="badge bg-dark px-3 py-2">Classes: @ViewBag.TotalClasses</span>
+        </div>
+    </div>
+
+    @if (TempData["AdminSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-check-circle-fill me-1"></i> @TempData["AdminSuccess"]
+        </div>
+    }
+    @if (TempData["AdminError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 py-2 px-3 fw-semibold mb-3">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> @TempData["AdminError"]
+        </div>
+    }
+
+    <!-- HORIZONTAL DIRECTORY BAR -->
+    <div class="horizontal-toc shadow-sm mb-3">
+        <div class="nav nav-pills d-flex flex-wrap gap-2" id="adminTocTabs" role="tablist">
+            <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#toc-csv" type="button">
+                <i class="bi bi-cloud-arrow-up"></i>
+                <span>1. Batch CSV Import</span>
+                <span class="badge bg-primary rounded-pill">@nextNewCohort</span>
+            </button>
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#toc-create" type="button">
+                <i class="bi bi-person-plus"></i>
+                <span>2. Add Single Account</span>
+            </button>
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#toc-students" type="button">
+                <i class="bi bi-mortarboard"></i>
+                <span>3. Student Accounts</span>
+                <span class="badge bg-secondary rounded-pill">@studentAccounts.Count</span>
+            </button>
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#toc-staff" type="button">
+                <i class="bi bi-person-vcard"></i>
+                <span>4. Faculty &amp; Staff</span>
+                <span class="badge bg-secondary rounded-pill">@facultyAndStaffAccounts.Count</span>
+            </button>
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#toc-settings" type="button">
+                <i class="bi bi-gear"></i>
+                <span>5. System &amp; Mail</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- FULL-WIDTH TAB CONTENT -->
+    <div class="tab-content">
+        <!-- 1. BATCH CSV IMPORT -->
+        <div class="tab-pane fade show active" id="toc-csv">
+            <div class="compact-card p-4 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                    <h6 class="fw-bold text-dark mb-0">1. Student Batch CSV Import (Auto-Grouped into 30-Student Fixed Classes)</h6>
+                    <form asp-action="SetNextCohort" method="post" class="d-flex align-items-center gap-2 m-0">
+                        <span class="small fw-bold text-muted">Next Cohort:</span>
+                        <select name="nextCohortNumber" class="form-select form-select-sm fw-bold border-primary" style="width: 85px;" onchange="this.form.submit()">
+                            @for (int i = 1; i <= 8; i++)
+                            {
+                                <option value="@i" selected="@(ViewBag.NextBatchNumber == i)">K@(i)</option>
+                            }
+                        </select>
+                    </form>
+                </div>
+
+                <form asp-action="ImportAdmissionCsv" method="post" enctype="multipart/form-data">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Major Mode</label>
+                            <select name="majorAssignMode" class="form-select fw-bold">
+                                <option value="FromFile">Read Major from CSV File</option>
+                                <option value="SystemSelected">Use Selected Major Below</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Default Major</label>
+                            <select name="systemDefaultMajor" class="form-select fw-bold">
+                                @foreach (var major in AcademicMetaStore.FourMajors)
+                                {
+                                    <option value="@major">@major</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">CSV File</label>
+                            <input type="file" name="csvFile" class="form-control" accept=".csv" required />
+                        </div>
+                        <div class="col-md-6">
+                            <button type="submit" name="submitAction" value="NewCohort" class="btn btn-primary w-100 fw-bold">
+                                <i class="bi bi-upload me-1"></i> Upload New Cohort (@nextNewCohort)
+                            </button>
+                        </div>
+                        <div class="col-md-6">
+                            <button type="submit" name="submitAction" value="Supplementary" class="btn btn-warning text-dark w-100 fw-bold">
+                                <i class="bi bi-person-plus me-1"></i> Supplementary (@currentSupplementaryCohort)
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 2. CREATE SINGLE ACCOUNT -->
+        <div class="tab-pane fade" id="toc-create">
+            <div class="compact-card p-4 shadow-sm">
+                <h6 class="fw-bold text-dark mb-3 pb-2 border-bottom">2. Add Individual Account</h6>
+                <form asp-action="ProvisionUserAccount" method="post" class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Role</label>
+                        <select name="role" id="roleSelector" class="form-select fw-bold border-primary" onchange="toggleRoleFields()">
+                            <option value="Lecturer" selected>Lecturer</option>
+                            <option value="Staff">Student Services Officer</option>
+                            <option value="Student">Student</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3" id="majorBox">
+                        <label class="form-label small fw-bold">Major</label>
+                        <select name="major" class="form-select fw-bold">
+                            @foreach (var major in AcademicMetaStore.FourMajors)
+                            {
+                                <option value="@major">@major</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2" id="cohortBox" style="display: none;">
+                        <label class="form-label small fw-bold">Cohort</label>
+                        <select name="cohort" class="form-select fw-bold">
+                            @foreach (var cohort in AcademicMetaStore.Cohorts)
+                            {
+                                <option value="@cohort" selected="@(cohort == currentSupplementaryCohort)">@cohort (@AcademicMetaStore.GetCohortCodePrefix(cohort))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Full Name</label>
+                        <input type="text" name="fullName" class="form-control" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Email Address</label>
+                        <input type="email" name="email" class="form-control" required />
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-dark fw-bold px-4">
+                            <i class="bi bi-check2-circle me-1"></i> Create Account &amp; Send Email
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 3. STUDENT ACCOUNTS -->
+        <div class="tab-pane fade" id="toc-students">
+            <div class="compact-card p-4 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h6 class="fw-bold text-dark mb-0">3. Student Accounts (@studentAccounts.Count)</h6>
+                    <div class="d-flex gap-2">
+                        <input type="text" id="studentSearchInput" class="form-control form-control-sm" style="width: 240px;" placeholder="Search code, name, class..." onkeyup="filterTable('studentSearchInput', 'studentAccountTable')" />
+                        <form asp-action="ClearAllStudentDataForCleanStart" method="post" class="m-0" onsubmit="return confirm('Reset all students?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger fw-bold">Reset All</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0" id="studentAccountTable">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Student Code</th>
+                                <th>Full Name</th>
+                                <th>Email</th>
+                                <th>Fixed Class (30/Class)</th>
+                                <th>Initial Password</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!studentAccounts.Any())
+                            {
+                                <tr><td colspan="7" class="text-center py-4 text-muted">No students yet.</td></tr>
+                            }
+                            @foreach (var account in studentAccounts)
+                            {
+                                string fixedCls = "Unassigned";
+                                if (account.StudentId.HasValue && studentMetaDict.TryGetValue(account.StudentId.Value, out var sm) && !string.IsNullOrEmpty(sm.FixedClassName))
+                                {
+                                    fixedCls = sm.FixedClassName;
+                                }
+
+                                <tr class="@(account.IsSuspended ? "table-danger" : "")">
+                                    <td><span class="badge bg-primary font-monospace">@account.StudentCode</span></td>
+                                    <td class="fw-bold text-dark">@account.FullName</td>
+                                    <td><small class="text-muted">@account.Email</small></td>
+                                    <td><span class="badge bg-dark">@fixedCls</span></td>
+                                    <td>
+                                        @if (!account.HasChangedPassword)
+                                        {
+                                            <span class="pwd-chip">@account.InitialRandomPassword</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">********</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @(account.IsSuspended ? "bg-danger" : "bg-success")">
+                                            @(account.IsSuspended ? "Suspended" : "Active")
+                                        </span>
+                                    </td>
+                                    <td class="text-end">
+                                        <form asp-action="ToggleSuspendAccount" method="post" class="d-inline">
+                                            <input type="hidden" name="email" value="@account.Email" />
+                                            <button type="submit" class="btn btn-sm @(account.IsSuspended ? "btn-success" : "btn-outline-danger") fw-bold">
+                                                @(account.IsSuspended ? "Activate" : "Suspend")
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. FACULTY & STAFF ACCOUNTS -->
+        <div class="tab-pane fade" id="toc-staff">
+            <div class="compact-card p-4 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="fw-bold text-dark mb-0">4. Faculty &amp; Staff (@facultyAndStaffAccounts.Count)</h6>
+                    <input type="text" id="staffSearchInput" class="form-control form-control-sm" style="width: 240px;" placeholder="Search staff..." onkeyup="filterTable('staffSearchInput', 'staffAccountTable')" />
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0" id="staffAccountTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Role</th>
+                                <th>Full Name</th>
+                                <th>Email</th>
+                                <th>Initial Password</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var account in facultyAndStaffAccounts)
+                            {
+                                <tr>
+                                    <td><span class="badge bg-info text-dark">@account.Role</span></td>
+                                    <td class="fw-bold text-dark">@account.FullName</td>
+                                    <td><small class="text-muted">@account.Email</small></td>
+                                    <td>
+                                        @if (account.Role == "Admin")
+                                        {
+                                            <span class="small text-muted">Master</span>
+                                        }
+                                        else if (!account.HasChangedPassword)
+                                        {
+                                            <span class="pwd-chip">@account.InitialRandomPassword</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-muted">********</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @(account.IsSuspended ? "bg-danger" : "bg-success")">
+                                            @(account.IsSuspended ? "Suspended" : "Active")
+                                        </span>
+                                    </td>
+                                    <td class="text-end">
+                                        @if (account.Role != "Admin")
+                                        {
+                                            <form asp-action="ToggleSuspendAccount" method="post" class="d-inline">
+                                                <input type="hidden" name="email" value="@account.Email" />
+                                                <button type="submit" class="btn btn-sm @(account.IsSuspended ? "btn-success" : "btn-outline-danger") fw-bold">
+                                                    @(account.IsSuspended ? "Activate" : "Suspend")
+                                                </button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. SYSTEM & MAIL SETTINGS -->
+        <div class="tab-pane fade" id="toc-settings">
+            <div class="compact-card p-4 shadow-sm">
+                <h6 class="fw-bold text-dark mb-3 pb-2 border-bottom">5. Semester &amp; Automated Mail Settings</h6>
+                <div class="row g-4">
+                    <div class="col-md-5">
+                        <form asp-action="UpdateTermDuration" method="post">
+                            <label class="form-label small fw-bold">Semester Duration</label>
+                            <div class="input-group">
+                                <select name="termDuration" class="form-select fw-bold">
+                                    @foreach (var duration in AcademicMetaStore.TermDurations)
+                                    {
+                                        <option value="@duration" selected="@(duration == activeDuration)">@duration</option>
+                                    }
+                                </select>
+                                <button type="submit" class="btn btn-primary fw-bold">Apply</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="col-md-7">
+                        <form asp-action="SaveEmailConfiguration" method="post" class="row g-2 align-items-end">
+                            <div class="col-md-5">
+                                <label class="form-label small fw-bold">Sender Gmail</label>
+                                <input type="email" name="senderEmailAddress" value="@senderEmail" class="form-control" placeholder="admin@gmail.com" />
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-bold">
+                                    App Password
+                                    @if (hasSenderPassword)
+                                    {
+                                        <span class="badge bg-success ms-1">Saved</span>
+                                    }
+                                </label>
+                                <input type="password" name="senderApplicationPassword" class="form-control" placeholder="16-char password" />
+                            </div>
+                            <div class="col-md-2">
+                                <button type="submit" class="btn btn-dark fw-bold w-100">Save</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function toggleRoleFields() {
+            const role = document.getElementById('roleSelector').value;
+            document.getElementById('majorBox').style.display = (role === 'Staff') ? 'none' : 'block';
+            document.getElementById('cohortBox').style.display = (role === 'Student') ? 'block' : 'none';
+        }
+
+        function filterTable(inputId, tableId) {
+            const q = document.getElementById(inputId).value.toLowerCase();
+            document.querySelectorAll('#' + tableId + ' tbody tr').forEach(r => {
+                r.style.display = r.innerText.toLowerCase().includes(q) ? '' : 'none';
+            });
+        }
+    </script>
+}

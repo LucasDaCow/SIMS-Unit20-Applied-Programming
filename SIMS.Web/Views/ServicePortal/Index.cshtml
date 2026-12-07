@@ -1,0 +1,233 @@
+﻿@model IEnumerable<SIMS.Web.Controllers.ServiceTicketDto>
+@using System.Security.Claims
+@{
+    ViewData["Title"] = "Student Services Portal";
+    string userRole = User.FindFirstValue(ClaimTypes.Role) ?? "Student";
+    bool isStaffOrAdmin = userRole == "Staff" || userRole == "Admin";
+    string currentStatus = ViewBag.StatusFilter ?? "All";
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-primary mb-1">STUDENT SERVICES DEPARTMENT</span>
+            <h4 class="fw-bolder text-dark mb-0">
+                @(isStaffOrAdmin ? "Student & Lecturer Service Request Desk" : "Online Academic Service Requests")
+            </h4>
+        </div>
+        @if (isStaffOrAdmin)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-action="RetakeRequests" class="btn btn-danger fw-bold">
+                    <i class="bi bi-arrow-repeat me-1"></i> Course Retake Registrations
+                </a>
+                <a asp-action="Ratings" class="btn btn-outline-primary fw-bold">
+                    <i class="bi bi-star-fill text-warning me-1"></i> Service Satisfaction Ratings
+                </a>
+                <form asp-action="ClearAllServiceRequests" method="post" class="d-inline" onsubmit="return confirm('Are you sure you want to permanently clear all service requests?');">
+                    <button type="submit" class="btn btn-outline-danger fw-bold">
+                        <i class="bi bi-trash3-fill me-1"></i> Clear All Requests
+                    </button>
+                </form>
+            </div>
+        }
+    </div>
+
+    @if (TempData["ServiceSuccess"] != null)
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-3 fw-semibold mb-4">
+            <i class="bi bi-check-circle-fill me-2"></i> @TempData["ServiceSuccess"]
+        </div>
+    }
+    @if (TempData["ServiceError"] != null)
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3 fw-semibold mb-4">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i> @TempData["ServiceError"]
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <div class="text-muted small fw-bold text-uppercase">Total Requests</div>
+                <h2 class="fw-bolder text-dark mt-1 mb-0">@ViewBag.TotalCount</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <div class="text-muted small fw-bold text-uppercase">Pending Review</div>
+                <h2 class="fw-bolder text-warning mt-1 mb-0">@ViewBag.PendingCount</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <div class="text-muted small fw-bold text-uppercase">Approved Requests</div>
+                <h2 class="fw-bolder text-success mt-1 mb-0">@ViewBag.ApprovedCount</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <div class="text-muted small fw-bold text-uppercase">Satisfaction Score</div>
+                <h2 class="fw-bolder text-primary mt-1 mb-0">@ViewBag.AvgRating / 5.0</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        @if (!isStaffOrAdmin)
+        {
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                    <h5 class="fw-bold text-dark mb-3">
+                        <i class="bi bi-send-plus-fill text-primary me-2"></i>Submit New Service Request
+                    </h5>
+                    <form asp-action="CreateRequest" method="post">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Request Category</label>
+                            <select name="requestCategory" class="form-select fw-bold">
+                                @if (userRole == "Lecturer")
+                                {
+                                    <option value="Makeup Class Registration">Makeup Class Registration</option>
+                                    <option value="Classroom Change Request">Classroom Change Request</option>
+                                    <option value="Academic Equipment Support">Academic Equipment Support</option>
+                                }
+                                else
+                                {
+                                    <option value="Student Enrollment Verification">Student Enrollment Verification</option>
+                                    <option value="Academic Leave of Absence">Academic Leave of Absence</option>
+                                    <option value="Grade Review Petition">Grade Review Petition</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Request Subject</label>
+                            <input type="text" name="subject" class="form-control" placeholder="Enter a clear summary of your request" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Detailed Explanation</label>
+                            <textarea name="details" class="form-control" rows="4" placeholder="Provide full details..." required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary fw-bold w-100 py-2">
+                            <i class="bi bi-paperplane-fill me-1"></i> Submit Request
+                        </button>
+                    </form>
+                </div>
+            </div>
+        }
+
+        <div class="@(isStaffOrAdmin ? "col-12" : "col-lg-8")">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h5 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-inbox-fill text-primary me-2"></i>Service Request History (@Model.Count())
+                    </h5>
+                    @if (isStaffOrAdmin)
+                    {
+                        <div class="d-flex gap-1">
+                            @foreach (var status in new[] { "All", "Pending", "Approved", "Rejected" })
+                            {
+                                <a asp-action="Index" asp-route-statusFilter="@status" class="btn btn-sm rounded-pill fw-bold @(currentStatus == status ? "btn-primary" : "btn-outline-secondary")">
+                                    @status
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @if (!Model.Any())
+                {
+                    <div class="text-center py-5 text-muted border rounded-4 bg-light">
+                        <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                        No service requests found.
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Ticket Number</th>
+                                    <th>Sender</th>
+                                    <th>Category &amp; Subject</th>
+                                    <th>Status</th>
+                                    <th>Response / Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model)
+                                {
+                                    <tr>
+                                        <td><span class="badge bg-light text-dark border">#@item.TicketId</span></td>
+                                        <td>
+                                            <div class="fw-bold text-dark">@item.SenderName</div>
+                                            <span class="badge bg-secondary">@item.SenderRole</span>
+                                            <div class="small text-muted">@item.CreatedAt</div>
+                                        </td>
+                                        <td style="max-width: 320px;">
+                                            <span class="badge bg-info text-dark mb-1">@item.RequestCategory</span>
+                                            <div class="fw-bold text-dark">@item.Subject</div>
+                                            <div class="small text-secondary">@item.Details</div>
+                                        </td>
+                                        <td>
+                                            @if (item.Status == "Approved")
+                                            {
+                                                <span class="badge bg-success">Approved</span>
+                                            }
+                                            else if (item.Status == "Rejected")
+                                            {
+                                                <span class="badge bg-danger">Rejected</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning text-dark">Pending</span>
+                                            }
+                                        </td>
+                                        <td style="min-width: 280px;">
+                                            @if (isStaffOrAdmin && item.Status == "Pending")
+                                            {
+                                                <form asp-action="ProcessRequest" method="post" class="d-flex flex-column gap-2">
+                                                    <input type="hidden" name="ticketId" value="@item.TicketId" />
+                                                    <input type="text" name="staffResponse" class="form-control form-control-sm" placeholder="Write official response..." required />
+                                                    <div class="d-flex gap-2">
+                                                        <button type="submit" name="decision" value="Approved" class="btn btn-sm btn-success fw-bold flex-grow-1">Approve</button>
+                                                        <button type="submit" name="decision" value="Rejected" class="btn btn-sm btn-outline-danger fw-bold flex-grow-1">Reject</button>
+                                                    </div>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <div class="small text-dark mb-1">
+                                                    <strong>Response:</strong> @(string.IsNullOrEmpty(item.StaffResponse) ? "Awaiting officer review." : item.StaffResponse)
+                                                </div>
+                                                @if (!isStaffOrAdmin && item.Status != "Pending" && !item.RatingStars.HasValue)
+                                                {
+                                                    <form asp-action="RateService" method="post" class="d-flex gap-1 mt-2">
+                                                        <input type="hidden" name="ticketId" value="@item.TicketId" />
+                                                        <select name="ratingStars" class="form-select form-select-sm fw-bold" style="width: 95px;">
+                                                            <option value="5">5 Stars</option>
+                                                            <option value="4">4 Stars</option>
+                                                            <option value="3">3 Stars</option>
+                                                            <option value="2">2 Stars</option>
+                                                            <option value="1">1 Star</option>
+                                                        </select>
+                                                        <input type="text" name="ratingComment" class="form-control form-control-sm" placeholder="Feedback..." />
+                                                        <button type="submit" class="btn btn-sm btn-primary fw-bold">Rate</button>
+                                                    </form>
+                                                }
+                                                else if (item.RatingStars.HasValue)
+                                                {
+                                                    <span class="badge bg-warning text-dark">Rated: @item.RatingStars / 5 Stars</span>
+                                                }
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
